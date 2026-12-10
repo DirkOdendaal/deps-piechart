@@ -1,0 +1,54 @@
+name: Bug report
+description: Something is wrong, crashes, or the sizes look off
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and what did you expect instead?
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      placeholder: npx deps-piechart --prod
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output or screenshot
+      description: Paste the error or output, or drop in a screenshot of the chart.
+  - type: input
+    id: version
+    attributes:
+      label: deps-piechart version
+      description: Run `deps-piechart --version` (or `npx deps-piechart --version`).
+      placeholder: 1.0.1
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      description: Run `node --version`.
+      placeholder: v24.11.0
+    validations:
+      required: true
+  - type: dropdown
+    id: package-manager
+    attributes:
+      label: Package manager that installed node_modules
+      options: [npm, pnpm, Yarn (node_modules linker), Yarn Plug'n'Play, Bun, Other]
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system and terminal
+      placeholder: Windows 11, Windows Terminal
+    validations:
+      required: true

@@ -162,6 +162,18 @@ Colors are on when printing to a terminal and off otherwise. The
 The pie assumes terminal cells are twice as tall as they are wide. In most terminals it comes
 out round; with a font or line spacing that makes cells taller, it looks slightly oval.
 
+## Feedback
+
+deps-piechart is new, and feedback shapes what comes next. Open an issue to:
+
+- [Report a bug](https://github.com/DirkOdendaal/deps-piechart/issues/new?template=bug_report.yml),
+  such as a crash or sizes that look wrong
+- [Suggest a feature](https://github.com/DirkOdendaal/deps-piechart/issues/new?template=feature_request.yml)
+- [Share feedback](https://github.com/DirkOdendaal/deps-piechart/issues/new?template=feedback.yml):
+  how you use it, what you liked, what confused you
+
+A screenshot of the chart for your own project is always welcome.
+
 ## Contributing
 
 ```sh

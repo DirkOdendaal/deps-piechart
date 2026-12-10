@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest a new option, view or improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem or question you had, rather than the solution. "I wanted to know…" works well.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would help?
+      description: How you imagine it working, such as a new option, a different view or a change to the output.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Anything you tried instead?
+      description: Workarounds or other tools you use for this today.
