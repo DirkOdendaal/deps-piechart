@@ -1,6 +1,6 @@
 {
   "name": "deps-piechart",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Show the disk size of each installed package as a colored ASCII pie chart in your terminal.",
   "bin": {
     "deps-piechart": "dist/cli.js"
