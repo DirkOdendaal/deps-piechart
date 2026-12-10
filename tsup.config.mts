@@ -4,7 +4,7 @@ export default defineConfig({
   entry: ["src/cli.ts"],
   format: ["esm"],
   platform: "node",
-  target: "node24",
+  target: "node22.4",
   outDir: "dist",
   clean: true,
   // A CLI ships as one runnable file; it has no library API, so no type declarations.

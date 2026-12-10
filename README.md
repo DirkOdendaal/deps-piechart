@@ -31,7 +31,7 @@ To install it as a command:
 npm install --global deps-piechart
 ```
 
-Requires Node.js 24 or newer.
+Requires Node.js 22.4 or newer.
 
 ## Interactive mode
 

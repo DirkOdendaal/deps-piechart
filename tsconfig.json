@@ -1,8 +1,8 @@
 {
   "compilerOptions": {
-    /* Language: Node 24+ supports everything in ES2025 */
-    "target": "es2025",
-    "lib": ["es2025"],
+    /* Language: Node 22.4+ supports everything in ES2024 */
+    "target": "es2024",
+    "lib": ["es2024"],
     "types": ["node"],
 
     /* Modules: tsup bundles the code, so let it resolve imports */

@@ -14,7 +14,8 @@ Thanks for wanting to help. Bug reports, ideas and pull requests are all welcome
 
 ## Setup
 
-You need Node.js 24 or newer.
+You need Node.js 24 or newer to develop (the build and test tools need it). The published
+CLI itself runs on Node.js 22.4 or newer.
 
 ```sh
 git clone https://github.com/<your-username>/deps-piechart.git
