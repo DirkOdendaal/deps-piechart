@@ -1,9 +1,9 @@
 {
   "name": "pkg-pie",
   "version": "1.0.0",
-  "description": "",
+  "description": "Show the disk size of each installed package as a colored ASCII pie chart in your terminal.",
   "bin": {
-    "pkg-pie": "./dist/cli.js"
+    "pkg-pie": "dist/cli.js"
   },
   "files": [
     "dist"
@@ -19,9 +19,25 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "keywords": [
+    "cli",
+    "node_modules",
+    "dependencies",
+    "package-size",
+    "disk-usage",
+    "pie-chart",
+    "ascii"
+  ],
+  "author": "Dirk Odendaal",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/DirkOdendaal/pkg-pie.git"
+  },
+  "bugs": {
+    "url": "https://github.com/DirkOdendaal/pkg-pie/issues"
+  },
+  "homepage": "https://github.com/DirkOdendaal/pkg-pie#readme",
   "type": "module",
   "engines": {
     "node": ">=24"
