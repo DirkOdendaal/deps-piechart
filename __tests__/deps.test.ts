@@ -4,7 +4,13 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ownSize, resolvePackage, scanDependencyTotals, totalsToSlices } from "../src/deps";
+import {
+  ownSize,
+  packageSlices,
+  resolvePackage,
+  scanDependencyTotals,
+  totalsToSlices,
+} from "../src/deps";
 import { NodeModulesNotFoundError } from "../src/scan";
 
 let project: string;
@@ -17,17 +23,20 @@ const sizes = new Map<string, number>();
  * @param relativeDir - The package folder, relative to the project.
  * @param bytes - The size of index.js.
  * @param dependencies - The names of the packages it depends on.
+ * @param version - The version in package.json; left out when not given.
  * @returns The package's own size: index.js plus package.json.
  */
 const pkg = async (
   relativeDir: string,
   bytes: number,
   dependencies: Array<string> = [],
+  version?: string,
 ): Promise<number> => {
   const dir = path.join(project, relativeDir);
   const name = relativeDir.split("node_modules/").at(-1) ?? relativeDir;
   const manifest = JSON.stringify({
     name,
+    version,
     dependencies: Object.fromEntries(dependencies.map((dep) => [dep, "1.0.0"])),
   });
 
@@ -273,6 +282,115 @@ describe("totalsToSlices", () => {
 
   it("leaves out the shared slice when nothing is shared", () => {
     expect(totalsToSlices({ packages: [], shared: [] })).toEqual([]);
+  });
+});
+
+describe("versions", () => {
+  it("reports each package's version, and none when package.json has none", async () => {
+    await writeManifest(["a", "b"]);
+    await pkg("node_modules/a", 10, ["a-dep"], "1.2.3");
+    await pkg("node_modules/a-dep", 10, [], "0.1.0");
+    await pkg("node_modules/b", 10);
+
+    const result = await scanDependencyTotals(project);
+
+    expect(result.packages.map((item) => [item.name, item.version])).toEqual([
+      ["a", "1.2.3"],
+      ["b", undefined],
+    ]);
+    expect(result.packages[0]?.dependencies).toEqual([
+      { name: "a-dep", version: "0.1.0", size: size("node_modules/a-dep") },
+    ]);
+    expect(JSON.parse(JSON.stringify(result.packages[1]))).toEqual({
+      name: "b",
+      size: size("node_modules/b"),
+      dependencies: [],
+    });
+  });
+
+  it("adds the version to a shared package installed in two versions", async () => {
+    await writeManifest(["a", "b", "c", "d"]);
+    await pkg("node_modules/a", 10, ["x"]);
+    await pkg("node_modules/b", 10, ["x"]);
+    await pkg("node_modules/x", 100, [], "1.0.0");
+    await pkg("node_modules/c", 10, ["y"]);
+    await pkg("node_modules/d", 10, ["y"]);
+    await pkg("node_modules/y", 300, ["x"], "3.0.0");
+    await pkg("node_modules/y/node_modules/x", 200, [], "2.0.0");
+
+    const shared = totalsToSlices(await scanDependencyTotals(project)).at(-1)?.children;
+
+    expect(shared?.map((child) => [child.label, child.note])).toEqual([
+      ["y", "used by c, d"],
+      ["x@2.0.0", "used by c, d"],
+      ["x@1.0.0", "used by a, b"],
+    ]);
+  });
+
+  it("adds the version to a package one dependency needs in two versions", async () => {
+    await writeManifest(["a"]);
+    await pkg("node_modules/a", 10, ["p", "q"]);
+    await pkg("node_modules/p", 10, ["x"]);
+    await pkg("node_modules/x", 100, [], "1.0.0");
+    await pkg("node_modules/q", 10, ["x"]);
+    await pkg("node_modules/q/node_modules/x", 200, [], "2.0.0");
+
+    const [slice] = totalsToSlices(await scanDependencyTotals(project));
+
+    expect(slice?.children?.map((child) => child.label)).toEqual([
+      "a (own files)",
+      "x@2.0.0",
+      "x@1.0.0",
+      "p",
+      "q",
+    ]);
+  });
+
+  it("merges copies of the same version into one slice", async () => {
+    await writeManifest(["a"]);
+    await pkg("node_modules/a", 10, ["p", "q"]);
+    await pkg("node_modules/p", 10, ["x"]);
+    await pkg("node_modules/p/node_modules/x", 100, [], "2.0.0");
+    await pkg("node_modules/q", 10, ["x"]);
+    await pkg("node_modules/q/node_modules/x", 100, [], "2.0.0");
+
+    const result = await scanDependencyTotals(project);
+    const [slice] = totalsToSlices(result);
+
+    // The JSON keeps one entry per copy; the chart merges them.
+    expect(result.packages[0]?.dependencies.map((dep) => dep.name)).toEqual(["x", "x", "p", "q"]);
+    expect(slice?.children?.slice(1).map((child) => [child.label, child.size])).toEqual([
+      ["x (2 copies)", size("node_modules/p/node_modules/x") * 2],
+      ["p", size("node_modules/p")],
+      ["q", size("node_modules/q")],
+    ]);
+  });
+
+  it("names everyone who uses any copy of a shared package", () => {
+    expect(
+      packageSlices([
+        { name: "x", version: "1.0.0", size: 5, usedBy: ["a", "b"] },
+        { name: "x", version: "1.0.0", size: 5, usedBy: ["c", "b"] },
+        { name: "y", size: 7, usedBy: ["a", "c"] },
+      ]),
+    ).toEqual([
+      { label: "x (2 copies)", size: 10, note: "used by a, b, c" },
+      { label: "y", size: 7, note: "used by a, c" },
+    ]);
+  });
+
+  it("leaves the version out of a name when a copy has none", () => {
+    expect(
+      packageSlices([
+        { name: "x", size: 3 },
+        { name: "x", version: "1.0.0", size: 2 },
+        { name: "y", version: "1.0.0", size: 1 },
+      ]),
+    ).toEqual([
+      { label: "x", size: 3 },
+      { label: "x@1.0.0", size: 2 },
+      { label: "y", size: 1 },
+    ]);
   });
 });
 

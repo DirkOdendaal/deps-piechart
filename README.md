@@ -100,22 +100,29 @@ npx deps-piechart --json
   "packages": [
     {
       "name": "vitest",
+      "version": "5.1.2",
       "size": 43372166,
       "dependencies": [
-        { "name": "@rolldown/binding-win32-x64-msvc", "size": 25584581 },
-        { "name": "lightningcss-win32-x64-msvc", "size": 9501288 }
+        { "name": "@rolldown/binding-win32-x64-msvc", "version": "1.4.0", "size": 25584581 },
+        { "name": "lightningcss-win32-x64-msvc", "version": "1.33.0", "size": 9501288 }
       ]
     }
   ],
   "shared": [
-    { "name": "@esbuild/win32-x64", "size": 11695109, "usedBy": ["tsup", "tsx", "vitest"] }
+    {
+      "name": "@esbuild/win32-x64",
+      "version": "0.28.2",
+      "size": 11695109,
+      "usedBy": ["tsup", "tsx", "vitest"]
+    }
   ]
 }
 ```
 
 The lists are shortened here. Sizes in the JSON output are in bytes. Each package lists the `dependencies` only it needs, and
-`shared` lists the packages several of them need, with `usedBy` naming which. With `--flat`,
-`packages` has only names and sizes, and there is no `shared`.
+`shared` lists the packages several of them need, with `usedBy` naming which. Each package has
+the `version` from its package.json, or no `version` when it has none. With `--flat`, `packages`
+has only names and sizes, and there is no `shared`.
 
 ## How sizes are measured
 
@@ -131,6 +138,8 @@ that none of your other direct dependencies need:
 - When one of your direct dependencies needs another, what that other one needs counts toward
   it, not as shared.
 - Installed packages that none of your direct dependencies need aren't shown.
+- A package installed in more than one version shows each copy, with its version added to the
+  name (such as `lodash@4.17.21`) so you can tell them apart.
 - Linked packages (pnpm, npm workspaces, `npm link`) are followed to where they really live.
 - Sizes are the files' byte counts, not the space they take on disk, and use decimal units
   (1 kB = 1000 bytes), as npm does.

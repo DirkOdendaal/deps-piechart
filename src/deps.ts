@@ -34,6 +34,8 @@ export interface DependencyTotals {
 /** One installed package in the dependency graph. */
 interface PackageNode {
   name: string;
+  /** The version from its package.json, when it has one. */
+  version?: string;
   /** Real folders of the dependencies that could be found. */
   deps: Array<string>;
   /** The package's own size, without its nested node_modules; 0 until measured. */
@@ -51,16 +53,20 @@ const nodeOf = (graph: ReadonlyMap<string, PackageNode>, dir: string): PackageNo
 /** The fields of a package.json whose packages are installed for the package to use. */
 const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"];
 
+/** What `readManifest` reads from a package.json. */
+interface Manifest {
+  name: string;
+  version?: string;
+  deps: Array<string>;
+}
+
 /**
- * Reads a package's name and the names of the packages it depends on. A missing or broken
- * package.json counts as a package with no dependencies.
+ * Reads a package's name, version and the names of the packages it depends on. A missing or
+ * broken package.json counts as a package with no version and no dependencies.
  * @param dir - The package's folder.
  * @param fallbackName - The name to use when package.json has none.
  */
-const readManifest = async (
-  dir: string,
-  fallbackName: string,
-): Promise<{ name: string; deps: Array<string> }> => {
+const readManifest = async (dir: string, fallbackName: string): Promise<Manifest> => {
   let manifest: Record<string, unknown>;
 
   try {
@@ -78,8 +84,9 @@ const readManifest = async (
     return value !== null && typeof value === "object" ? Object.keys(value) : [];
   });
   const name = typeof manifest.name === "string" ? manifest.name : fallbackName;
+  const version = typeof manifest.version === "string" ? manifest.version : undefined;
 
-  return { name, deps: [...new Set(deps)] };
+  return { name, version, deps: [...new Set(deps)] };
 };
 
 /**
@@ -152,7 +159,7 @@ const readGraph = async (roots: ReadonlyMap<string, string>): Promise<Map<string
           (entry): entry is readonly [string, string] => entry[0] !== undefined,
         );
 
-        graph.set(dir, { name: manifest.name, deps: deps.map(([depDir]) => depDir), size: 0 });
+        graph.set(dir, { ...manifest, deps: deps.map(([depDir]) => depDir), size: 0 });
 
         return deps;
       }),
@@ -236,9 +243,9 @@ export const scanDependencyTotals = async (
   );
 
   const sizeOf = (dir: string): PackageSize => {
-    const { name, size } = nodeOf(graph, dir);
+    const { name, version, size } = nodeOf(graph, dir);
 
-    return { name, size };
+    return { name, version, size };
   };
   const exclusive = new Map<string, Array<PackageSize>>();
   const shared: Array<SharedPackage> = [];
@@ -258,12 +265,66 @@ export const scanDependencyTotals = async (
 
   const packages = [...roots].map(([rootDir, rootName]): DependencyTotal => {
     const dependencies = (exclusive.get(rootName) ?? []).sort(bySize);
-    const size = dependencies.reduce((sum, dep) => sum + dep.size, nodeOf(graph, rootDir).size);
+    const { version, size: ownBytes } = nodeOf(graph, rootDir);
+    const size = dependencies.reduce((sum, dep) => sum + dep.size, ownBytes);
 
-    return { name: rootName, size, dependencies };
+    return { name: rootName, version, size, dependencies };
   });
 
   return { packages: packages.sort(bySize), shared: shared.sort(bySize) };
+};
+
+/**
+ * Turns one list of packages into chart slices, largest first. Copies of a package with the same
+ * name and version, which a package manager can install in several folders, become one slice
+ * such as "magic-string (2 copies)", with their sizes added up. When a name comes in more than
+ * one version, the version is added to tell them apart, as in "lodash@4.17.21".
+ * @param items - The packages of one list; shared packages also say which dependencies use them.
+ * @returns One slice per package, or per set of copies.
+ */
+export const packageSlices = (
+  items: ReadonlyArray<PackageSize & { usedBy?: ReadonlyArray<string> }>,
+): Array<Slice> => {
+  const firstVersion = new Map<string, string | undefined>();
+  const severalVersions = new Set<string>();
+
+  for (const { name, version } of items) {
+    if (!firstVersion.has(name)) {
+      firstVersion.set(name, version);
+    } else if (firstVersion.get(name) !== version) {
+      severalVersions.add(name);
+    }
+  }
+
+  const groups = new Map<
+    string,
+    { item: PackageSize; size: number; count: number; usedBy: Set<string> }
+  >();
+
+  for (const item of items) {
+    const key = JSON.stringify([item.name, item.version]);
+    const group = groups.get(key) ?? { item, size: 0, count: 0, usedBy: new Set<string>() };
+
+    group.size += item.size;
+    group.count += 1;
+    for (const user of item.usedBy ?? []) {
+      group.usedBy.add(user);
+    }
+    groups.set(key, group);
+  }
+
+  return [...groups.values()]
+    .map(({ item: { name, version }, size, count, usedBy }): Slice => {
+      const named =
+        severalVersions.has(name) && version !== undefined ? `${name}@${version}` : name;
+      const label = count > 1 ? `${named} (${count} copies)` : named;
+      const users = [...usedBy].sort((a, b) => a.localeCompare(b));
+
+      return users.length > 0
+        ? { label, size, note: `used by ${users.join(", ")}` }
+        : { label, size };
+    })
+    .sort((a, b) => b.size - a.size || a.label.localeCompare(b.label));
 };
 
 /**
@@ -282,7 +343,7 @@ export const totalsToSlices = (totals: DependencyTotals): Array<Slice> => {
     const depsSize = item.dependencies.reduce((sum, dep) => sum + dep.size, 0);
     const children: Array<Slice> = [
       { label: `${item.name} (own files)`, size: item.size - depsSize },
-      ...item.dependencies.map((dep) => ({ label: dep.name, size: dep.size })),
+      ...packageSlices(item.dependencies),
     ];
 
     return {
@@ -294,11 +355,7 @@ export const totalsToSlices = (totals: DependencyTotals): Array<Slice> => {
   });
 
   if (totals.shared.length > 0) {
-    const children = totals.shared.map((item): Slice => ({
-      label: item.name,
-      size: item.size,
-      note: `used by ${item.usedBy.join(", ")}`,
-    }));
+    const children = packageSlices(totals.shared);
 
     slices.push({
       label: `shared (${countOf(totals.shared.length, "package")})`,

@@ -5,6 +5,8 @@ import path from "node:path";
 export interface PackageSize {
   /** Package name, including the scope for scoped packages (e.g. "@types/node"). */
   name: string;
+  /** The version from the package's package.json, when it has one. */
+  version?: string;
   /** Total size in bytes of every file in the package folder, nested node_modules included. */
   size: number;
 }
