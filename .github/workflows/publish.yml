@@ -14,10 +14,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
+      # No registry-url: it makes setup-node write an .npmrc with a placeholder
+      # token, which npm can end up sending instead of the trusted publishing one.
       - uses: actions/setup-node@v5
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
 
       - name: Check the release tag matches package.json
         run: |
@@ -30,6 +31,7 @@ jobs:
 
       # npm stage needs a newer npm than Node 24 may bundle
       - run: npm install --global npm@latest
+      - run: node --version && npm --version
 
       - run: npm ci
       - run: npm run typecheck
@@ -39,4 +41,5 @@ jobs:
       # Uploads the version to npm's staging area; it goes live only once a
       # maintainer approves it on npmjs.com with 2FA. prepublishOnly runs the
       # build. Trusted publishing needs no token and adds provenance.
-      - run: npm stage publish
+      # --loglevel verbose shows npm's trusted publishing (OIDC) steps in the log
+      - run: npm stage publish --loglevel verbose
