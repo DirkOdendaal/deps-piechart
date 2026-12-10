@@ -4,7 +4,7 @@
 
 See what's taking up space in `node_modules`, as a colored pie chart in your terminal.
 
-![deps-piechart showing a project's dependencies as a colored pie chart, with a list of names, sizes and percentages to its right and the largest one selected](docs/screenshot.png)
+![deps-piechart in a terminal: moving down the list of dependencies grows each slice outward, opening "shared" shows the packages several dependencies use, and opening vitest shows its own files and the packages only it needs](docs/demo.gif)
 
 deps-piechart shows what each dependency in your `package.json` really costs: its own files plus
 everything it pulls in that nothing else needs. What several dependencies share gets a slice of
