@@ -1,6 +1,6 @@
 ---
 name: git
-description: Branch naming and commit message conventions for pkg-pie. Use whenever creating a branch, writing a commit message, or committing changes in this repo.
+description: Branch naming, commit message and rebase-merge conventions for pkg-pie. Use whenever creating a branch, writing a commit message, committing, pulling, or merging a branch in this repo.
 ---
 
 # Git conventions for pkg-pie
@@ -16,8 +16,8 @@ Name every branch `<type>/<short-description>`, with the description in lowercas
 | `chore/` | Reworks, refactors, tooling, config, dependency updates, docs, tests | `chore/eslint-setup` |
 | `sec/` | Security fixes and audit patches (`npm audit`, vulnerable dependencies) | `sec/bump-esbuild` |
 
-- Work on a branch, never directly on `master`. The one exception is the repo's very first commit.
-- Create the branch from an up-to-date `master` before making changes.
+- Work on a branch, never directly on `main`. The one exception is the repo's very first commit.
+- Create the branch from an up-to-date `main` before making changes.
 - If the work doesn't clearly fit one type, ask the user which type to use.
 
 ## Commit messages
@@ -36,8 +36,15 @@ sec: update esbuild to patch a reported vulnerability
 - One logical change per commit. A commit's type normally matches its branch's type, but a `feat/` branch may also contain `chore:` or `fix:` commits.
 - Don't add a `Co-Authored-By` trailer or any other Claude attribution line.
 
-## Before committing
+## Merging: rebase only, never a merge commit
 
-1. Run the `check` skill. Don't commit if the type check, lint or build fails. While `__tests__/` is empty, "No test files found" is fine.
-2. Review `git status` and the staged diff. Never commit `node_modules/`, `dist/`, `coverage/`, `.env` files or `.claude/settings.local.json`.
-3. Push, open pull requests, or merge only when the user asks.
+History on `main` stays linear. Never create a merge commit.
+
+1. Update the branch onto the latest `main`: `git rebase main` (or `git pull --rebase` when it tracks a remote). Resolve conflicts commit by commit during the rebase.
+2. Run the `check` skill again after the rebase.
+3. Bring it into `main` as a fast-forward: `git switch main`, then `git merge --ff-only <branch>`. If the fast-forward is refused, rebase again; never fall back to a plain `git merge`.
+4. Delete the merged branch: `git branch -d <branch>`.
+
+- When pulling, always rebase (`git pull --rebase`), never merge.
+- On GitHub, use "Rebase and merge", not "Create a merge commit".
+- A rebased branch that was already pushed needs `git push --force-with-lease`, never plain `--force`. Never force-push `main`.
