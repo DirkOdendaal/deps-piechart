@@ -1,0 +1,351 @@
+import { formatBytes, formatPercent } from "./format";
+
+export interface Slice {
+  label: string;
+  size: number;
+  /** For the "other" slice: the items it groups, so they can be opened as a pie of their own. */
+  children?: ReadonlyArray<Slice>;
+}
+
+export interface ChartOptions {
+  /** Radius of the pie in terminal rows. The pie is 2 × radius rows tall and 4 × radius columns wide. */
+  radius: number;
+  /** Use ANSI colors. Without colors, each slice is drawn with its own character instead. */
+  color: boolean;
+  /**
+   * Empty space (in rows) reserved around the pie, so slices can grow outward without the chart
+   * changing size. Default 0.
+   */
+  margin?: number;
+  /** How far (in rows) each slice's outer edge reaches past the radius, by slice index. Default 0. */
+  grow?: ReadonlyArray<number>;
+  /** Radius (in rows) of the empty hole in the middle, which makes the pie a donut. Default 0. */
+  hole?: number;
+  /** Index of the legend row to highlight. Default: none, and no selection column is drawn. */
+  selected?: number;
+  /**
+   * Size of everything scanned, when the chart shows only part of it (inside "other").
+   * Adds a "% of all" column to the legend.
+   */
+  grandTotal?: number;
+}
+
+/** The most slices a chart can show; each one needs its own color and fill character. */
+export const MAX_SLICES = 12;
+
+/**
+ * Twelve clearly different hues from the 256-color palette, which nearly every terminal supports
+ * (terminals with fewer colors show the closest one). The basic 16 colors only offer six hues,
+ * and their "bright" versions look the same as the normal ones in many themes.
+ * Values are palette numbers, used as "38;5;n" for the text color and "48;5;n" for the background.
+ */
+const COLORS = [
+  39, // blue
+  208, // orange
+  141, // purple
+  77, // green
+  204, // pink
+  220, // yellow
+  44, // teal
+  160, // red
+  111, // light blue
+  150, // olive
+  177, // violet
+  180, // tan
+] as const;
+const FILLS = ["#", "@", "%", "*", "+", "=", "o", "x", "~", "&", "$", ":"] as const;
+const OTHER_COLOR = 243; // grey
+const OTHER_FILL = ".";
+const SOLID = "█";
+// Half blocks: with colors on, each terminal cell shows two pixels, one above the other.
+// "▀" paints the top half in the text color and the bottom half in the background color.
+const UPPER_HALF = "▀";
+const LOWER_HALF = "▄";
+const RESET_COLORS = "\u001B[39;49m";
+
+interface SliceStyle {
+  color: number;
+  fill: string;
+}
+
+/** Whether a slice is an "other" slice made by `groupSlices`, which can be opened. */
+export const isOther = (slice: Slice): boolean => slice.children !== undefined;
+
+/** The color and fill character for a slice. The "other" slice is always grey dots. */
+const styleOf = (slices: ReadonlyArray<Slice>, index: number): SliceStyle => {
+  const slice = slices[index];
+
+  if (slice !== undefined && isOther(slice)) {
+    return { color: OTHER_COLOR, fill: OTHER_FILL };
+  }
+
+  return {
+    color: COLORS[index % COLORS.length] ?? 7,
+    fill: FILLS[index % FILLS.length] ?? "#",
+  };
+};
+
+/** Wraps text in an ANSI foreground color, or returns it unchanged when colors are off. */
+const paint = (text: string, color: number, enabled: boolean): string =>
+  enabled ? `\u001B[38;5;${color}m${text}\u001B[39m` : text;
+
+/** The two-character color sample shown before each legend row. */
+const swatch = (style: SliceStyle, color: boolean): string =>
+  color ? paint(SOLID.repeat(2), style.color, true) : style.fill.repeat(2);
+
+// eslint-disable-next-line no-control-regex -- matching ANSI escape codes is the point
+const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
+
+/** The width of a string as shown in a terminal, ignoring ANSI color codes. */
+export const visibleWidth = (text: string): number => text.replace(ANSI_PATTERN, "").length;
+
+/**
+ * Keeps the largest slices and groups the rest into one "other" slice,
+ * so the chart never has more than `maxSlices` slices. The "other" slice keeps the items it
+ * groups in `children`, largest first.
+ */
+export const groupSlices = (items: ReadonlyArray<Slice>, maxSlices: number): Array<Slice> => {
+  if (maxSlices < 2) {
+    throw new RangeError(`maxSlices must be at least 2, got ${maxSlices}`);
+  }
+
+  const sorted = [...items].sort((a, b) => b.size - a.size);
+
+  if (sorted.length <= maxSlices) {
+    return sorted;
+  }
+
+  const kept = sorted.slice(0, maxSlices - 1);
+  const rest = sorted.slice(maxSlices - 1);
+  const restSize = rest.reduce((sum, slice) => sum + slice.size, 0);
+
+  return [...kept, { label: `other (${rest.length} packages)`, size: restSize, children: rest }];
+};
+
+/**
+ * Draws the pie as lines of text. Slices start at 12 o'clock and run clockwise, largest first.
+ * Terminal cells are about twice as tall as they are wide, so each row covers two columns per unit.
+ * A slice with a `grow` value keeps its angle but reaches further out, like a slice pulled out.
+ *
+ * With colors, every cell is split into a top and a bottom pixel using half-block characters,
+ * which doubles the vertical resolution. Without colors, each cell is one pixel drawn with the
+ * slice's own character, since a character cannot show two slices at once.
+ */
+export const renderPie = (slices: ReadonlyArray<Slice>, options: ChartOptions): Array<string> => {
+  const total = slices.reduce((sum, slice) => sum + slice.size, 0);
+
+  if (total <= 0) {
+    return [];
+  }
+
+  const { radius, color, margin = 0, grow = [], hole = 0 } = options;
+  const canvas = radius + margin;
+  const outerLimit = radius + Math.max(0, ...grow);
+  const ends: Array<number> = [];
+  let running = 0;
+
+  for (const slice of slices) {
+    running += slice.size;
+    ends.push(running / total);
+  }
+
+  const sliceAt = (x: number, y: number): number => {
+    // atan2(x, y) is 0 at 12 o'clock and grows clockwise.
+    let angle = Math.atan2(x, y);
+
+    if (angle < 0) {
+      angle += 2 * Math.PI;
+    }
+
+    const fraction = angle / (2 * Math.PI);
+    const index = ends.findIndex((end) => fraction < end);
+
+    return index === -1 ? slices.length - 1 : index;
+  };
+
+  const rows: Array<string> = [];
+
+  const cellSlice = (x: number, y: number): number => {
+    const distanceSquared = x * x + y * y;
+
+    if (distanceSquared > outerLimit * outerLimit || distanceSquared < hole * hole) {
+      return -1;
+    }
+
+    const slice = sliceAt(x, y);
+    const reach = radius + (grow[slice] ?? 0);
+
+    return distanceSquared <= reach * reach ? slice : -1;
+  };
+
+  for (let row = 0; row < canvas * 2; row++) {
+    const cells: Array<Cell> = [];
+
+    for (let col = 0; col < canvas * 4; col++) {
+      const x = (col + 0.5) / 2 - canvas;
+
+      if (color) {
+        // The centers of the cell's top and bottom halves.
+        const top = cellSlice(x, canvas - (row + 0.25));
+        const bottom = cellSlice(x, canvas - (row + 0.75));
+
+        cells.push(halfBlockCell(slices, top, bottom));
+      } else {
+        const slice = cellSlice(x, canvas - (row + 0.5));
+
+        cells.push({ text: slice === -1 ? " " : styleOf(slices, slice).fill });
+      }
+    }
+
+    rows.push(joinCells(cells));
+  }
+
+  return rows;
+};
+
+/** One terminal cell: a character, with optional text and background palette colors. */
+interface Cell {
+  text: string;
+  fg?: number;
+  bg?: number;
+}
+
+/**
+ * The cell that shows slice `top` in its upper half and slice `bottom` in its lower half
+ * (-1 means empty).
+ */
+const halfBlockCell = (slices: ReadonlyArray<Slice>, top: number, bottom: number): Cell => {
+  const colorOf = (slice: number): number => styleOf(slices, slice).color;
+
+  if (top === -1 && bottom === -1) {
+    return { text: " " };
+  }
+
+  if (top === bottom) {
+    return { text: SOLID, fg: colorOf(top) };
+  }
+
+  if (bottom === -1) {
+    return { text: UPPER_HALF, fg: colorOf(top) };
+  }
+
+  if (top === -1) {
+    return { text: LOWER_HALF, fg: colorOf(bottom) };
+  }
+
+  return { text: UPPER_HALF, fg: colorOf(top), bg: colorOf(bottom) };
+};
+
+/**
+ * Joins cells into one line, writing color codes only where the colors change,
+ * so a line stays short and the terminal has less to redraw.
+ */
+const joinCells = (cells: ReadonlyArray<Cell>): string => {
+  let line = "";
+  let fg: number | undefined;
+  let bg: number | undefined;
+
+  for (const cell of cells) {
+    if (cell.fg !== fg || cell.bg !== bg) {
+      if (fg !== undefined || bg !== undefined) {
+        line += RESET_COLORS;
+      }
+
+      if (cell.fg !== undefined) {
+        line += `\u001B[38;5;${cell.fg}m`;
+      }
+
+      if (cell.bg !== undefined) {
+        line += `\u001B[48;5;${cell.bg}m`;
+      }
+
+      fg = cell.fg;
+      bg = cell.bg;
+    }
+
+    line += cell.text;
+  }
+
+  return fg !== undefined || bg !== undefined ? line + RESET_COLORS : line;
+};
+
+/**
+ * Draws the legend: a swatch, the name, the size and the share of the chart for each slice.
+ * With a `grandTotal`, a second column shows each slice's share of everything scanned.
+ * With a `selected` row, every row gets a selection column and the selected row is marked
+ * (and shown in inverse video when colors are on).
+ */
+export const renderLegend = (
+  slices: ReadonlyArray<Slice>,
+  options: Pick<ChartOptions, "color" | "selected" | "grandTotal">,
+): Array<string> => {
+  const { color, selected, grandTotal } = options;
+  const total = slices.reduce((sum, slice) => sum + slice.size, 0);
+  const share = (size: number, of: number): string => formatPercent(of > 0 ? size / of : 0);
+  const columns = slices.map((slice) => [
+    slice.label,
+    formatBytes(slice.size),
+    share(slice.size, total),
+    ...(grandTotal === undefined ? [] : [`${share(slice.size, grandTotal)} of all`]),
+  ]);
+  const widths = (columns[0] ?? []).map((_, column) =>
+    Math.max(...columns.map((cells) => (cells[column] ?? "").length)),
+  );
+
+  return slices.map((_, index) => {
+    // The name is left-aligned; sizes and percentages are right-aligned so their digits line up.
+    const text = (columns[index] ?? [])
+      .map((cell, column) =>
+        column === 0 ? cell.padEnd(widths[column] ?? 0) : cell.padStart(widths[column] ?? 0),
+      )
+      .join("  ");
+    const row = `${swatch(styleOf(slices, index), color)} `;
+
+    if (selected === undefined) {
+      return row + text;
+    }
+
+    if (index !== selected) {
+      return `  ${row}${text}`;
+    }
+
+    return `> ${row}${color ? `\u001B[7m${text}\u001B[27m` : text}`;
+  });
+};
+
+/**
+ * Puts the legend and the pie together, legend first: the legend on the left and the pie on the
+ * right when the terminal is wide enough, otherwise the legend above the pie.
+ */
+export const renderChart = (
+  slices: ReadonlyArray<Slice>,
+  options: ChartOptions & { width: number },
+): Array<string> => {
+  const pie = renderPie(slices, options);
+  const legend = renderLegend(slices, options);
+  const gap = "   ";
+  const pieWidth = (options.radius + (options.margin ?? 0)) * 4;
+  const legendWidth = Math.max(0, ...legend.map(visibleWidth));
+
+  if (legendWidth + gap.length + pieWidth > options.width) {
+    return [...legend, "", ...pie.map((line) => line.trimEnd())];
+  }
+
+  const height = Math.max(pie.length, legend.length);
+  const legendTop = Math.max(0, Math.floor((pie.length - legend.length) / 2));
+  const blankLegend = " ".repeat(legendWidth);
+  const lines: Array<string> = [];
+
+  for (let row = 0; row < height; row++) {
+    const legendLine = legend[row - legendTop];
+    const paddedLegend =
+      legendLine === undefined
+        ? blankLegend
+        : legendLine + " ".repeat(legendWidth - visibleWidth(legendLine));
+    const pieLine = pie[row] ?? "";
+
+    lines.push(`${paddedLegend}${gap}${pieLine}`.trimEnd());
+  }
+
+  return lines;
+};

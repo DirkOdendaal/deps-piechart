@@ -1,0 +1,104 @@
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { NodeModulesNotFoundError, folderSize, scanProject } from "../src/scan";
+
+let project: string;
+
+/** Creates a file of exactly `bytes` bytes, making its folders as needed. */
+const file = async (relativePath: string, bytes: number): Promise<void> => {
+  const fullPath = path.join(project, relativePath);
+
+  await mkdir(path.dirname(fullPath), { recursive: true });
+  await writeFile(fullPath, "x".repeat(bytes));
+};
+
+beforeEach(async () => {
+  project = await mkdtemp(path.join(tmpdir(), "pkg-pie-"));
+});
+
+afterEach(async () => {
+  await rm(project, { recursive: true, force: true });
+});
+
+describe("folderSize", () => {
+  it("adds up files in nested folders", async () => {
+    await file("dir/a.txt", 10);
+    await file("dir/sub/b.txt", 5);
+
+    expect(await folderSize(path.join(project, "dir"))).toBe(15);
+  });
+
+  it("returns 0 for a folder that does not exist", async () => {
+    expect(await folderSize(path.join(project, "missing"))).toBe(0);
+  });
+});
+
+describe("scanProject", () => {
+  it("measures each package, largest first, with nested node_modules included", async () => {
+    await file("node_modules/small/index.js", 10);
+    await file("node_modules/big/index.js", 100);
+    await file("node_modules/big/node_modules/nested/index.js", 25);
+
+    expect(await scanProject(project)).toEqual([
+      { name: "big", size: 125 },
+      { name: "small", size: 10 },
+    ]);
+  });
+
+  it("names scoped packages with their scope", async () => {
+    await file("node_modules/@scope/one/index.js", 30);
+    await file("node_modules/@scope/two/index.js", 20);
+
+    expect(await scanProject(project)).toEqual([
+      { name: "@scope/one", size: 30 },
+      { name: "@scope/two", size: 20 },
+    ]);
+  });
+
+  it("skips tool folders and files such as .bin and .package-lock.json", async () => {
+    await file("node_modules/real/index.js", 10);
+    await file("node_modules/.bin/real", 999);
+    await file("node_modules/.package-lock.json", 999);
+    await file("node_modules/.cache/thing", 999);
+
+    expect(await scanProject(project)).toEqual([{ name: "real", size: 10 }]);
+  });
+
+  it("follows linked packages (pnpm, workspaces, npm link)", async () => {
+    await file("packages/linked/index.js", 40);
+    await mkdir(path.join(project, "node_modules"), { recursive: true });
+    // A junction works on Windows without admin rights; other platforms ignore the type.
+    await symlink(
+      path.join(project, "packages/linked"),
+      path.join(project, "node_modules/linked"),
+      "junction",
+    );
+
+    expect(await scanProject(project)).toEqual([{ name: "linked", size: 40 }]);
+  });
+
+  it("only includes direct dependencies when asked", async () => {
+    await file("node_modules/dep/index.js", 10);
+    await file("node_modules/@scope/dev/index.js", 20);
+    await file("node_modules/transitive/index.js", 30);
+    await writeFile(
+      path.join(project, "package.json"),
+      JSON.stringify({
+        dependencies: { dep: "1.0.0" },
+        devDependencies: { "@scope/dev": "1.0.0" },
+      }),
+    );
+
+    const names = (await scanProject(project, { directOnly: true })).map((pkg) => pkg.name);
+
+    expect(names).toEqual(["@scope/dev", "dep"]);
+  });
+
+  it("fails with a clear error when there is no node_modules", async () => {
+    await expect(scanProject(project)).rejects.toBeInstanceOf(NodeModulesNotFoundError);
+  });
+});
