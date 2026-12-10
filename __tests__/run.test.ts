@@ -64,7 +64,7 @@ const runIn = async (
 };
 
 beforeEach(async () => {
-  project = await realpath(await mkdtemp(path.join(tmpdir(), "pkg-pie-run-")));
+  project = await realpath(await mkdtemp(path.join(tmpdir(), "deps-piechart-run-")));
 });
 
 afterEach(async () => {
@@ -98,8 +98,8 @@ describe("main", () => {
       const io = fakeIo();
 
       expect(await main(args, io)).toBe(2);
-      expect(io.stderr.text).toContain(`pkg-pie: ${message}`);
-      expect(io.stderr.text).toContain('Run "pkg-pie --help" for usage.');
+      expect(io.stderr.text).toContain(`deps-piechart: ${message}`);
+      expect(io.stderr.text).toContain('Run "deps-piechart --help" for usage.');
     }
   });
 
@@ -122,7 +122,7 @@ describe("main", () => {
 
     expect(code).toBe(1);
     expect(err).toBe(
-      `pkg-pie: No node_modules folder found in ${project}. Run npm install first.\n`,
+      `deps-piechart: No node_modules folder found in ${project}. Run npm install first.\n`,
     );
   });
 

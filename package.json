@@ -1,9 +1,9 @@
 {
-  "name": "pkg-pie",
+  "name": "deps-piechart",
   "version": "1.0.0",
   "description": "Show the disk size of each installed package as a colored ASCII pie chart in your terminal.",
   "bin": {
-    "pkg-pie": "dist/cli.js"
+    "deps-piechart": "dist/cli.js"
   },
   "files": [
     "dist"
@@ -32,12 +32,12 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/DirkOdendaal/pkg-pie.git"
+    "url": "git+https://github.com/DirkOdendaal/deps-piechart.git"
   },
   "bugs": {
-    "url": "https://github.com/DirkOdendaal/pkg-pie/issues"
+    "url": "https://github.com/DirkOdendaal/deps-piechart/issues"
   },
-  "homepage": "https://github.com/DirkOdendaal/pkg-pie#readme",
+  "homepage": "https://github.com/DirkOdendaal/deps-piechart#readme",
   "type": "module",
   "engines": {
     "node": ">=24"

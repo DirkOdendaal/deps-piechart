@@ -1,9 +1,9 @@
 ---
 name: check
-description: Run every quality check for pkg-pie (type check, lint, tests with 100% coverage, build) and report the results. Use after changing code or config, before committing, or when asked to "check", "verify" or "make sure everything passes".
+description: Run every quality check for deps-piechart (type check, lint, tests with 100% coverage, build) and report the results. Use after changing code or config, before committing, or when asked to "check", "verify" or "make sure everything passes".
 ---
 
-# Check pkg-pie
+# Check deps-piechart
 
 Run these from the project root, in this order. Run all four even if one fails, so the report is complete.
 

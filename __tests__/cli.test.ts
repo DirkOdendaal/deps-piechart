@@ -11,7 +11,7 @@ describe("cli", () => {
   it("runs the command with the process's arguments and sets the exit code", async () => {
     const write = vi.spyOn(process.stdout, "write").mockReturnValue(true);
 
-    vi.spyOn(process, "argv", "get").mockReturnValue(["node", "pkg-pie", "--version"]);
+    vi.spyOn(process, "argv", "get").mockReturnValue(["node", "deps-piechart", "--version"]);
 
     await import("../src/cli");
 

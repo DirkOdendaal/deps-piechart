@@ -1,9 +1,9 @@
 ---
 name: git
-description: Branch naming, commit message and rebase-merge conventions for pkg-pie. Use whenever creating a branch, writing a commit message, committing, pulling, or merging a branch in this repo.
+description: Branch naming, commit message and rebase-merge conventions for deps-piechart. Use whenever creating a branch, writing a commit message, committing, pulling, or merging a branch in this repo.
 ---
 
-# Git conventions for pkg-pie
+# Git conventions for deps-piechart
 
 ## Branches
 

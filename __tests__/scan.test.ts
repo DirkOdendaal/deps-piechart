@@ -23,7 +23,7 @@ const file = async (relativePath: string, bytes: number): Promise<void> => {
 };
 
 beforeEach(async () => {
-  project = await mkdtemp(path.join(tmpdir(), "pkg-pie-"));
+  project = await mkdtemp(path.join(tmpdir(), "deps-piechart-"));
 });
 
 afterEach(async () => {

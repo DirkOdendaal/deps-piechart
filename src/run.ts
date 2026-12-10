@@ -26,7 +26,7 @@ const HELP = `${pkg.name} ${pkg.version}
 ${pkg.description}
 
 Usage:
-  pkg-pie [directory] [options]
+  deps-piechart [directory] [options]
 
 Arguments:
   directory          Project folder that contains node_modules (default: current folder)
@@ -245,13 +245,13 @@ export const main = async (argv: ReadonlyArray<string>, io: Io): Promise<number>
         (error as NodeJS.ErrnoException).code?.startsWith("ERR_PARSE_ARGS") === true);
 
     if (isArgError) {
-      io.stderr.write(`pkg-pie: ${error.message}\nRun "pkg-pie --help" for usage.\n`);
+      io.stderr.write(`deps-piechart: ${error.message}\nRun "deps-piechart --help" for usage.\n`);
 
       return 2;
     }
 
     if (error instanceof NodeModulesNotFoundError) {
-      io.stderr.write(`pkg-pie: ${error.message}\n`);
+      io.stderr.write(`deps-piechart: ${error.message}\n`);
 
       return 1;
     }

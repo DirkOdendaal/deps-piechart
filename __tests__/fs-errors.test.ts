@@ -28,7 +28,7 @@ const failure = (code: string): NodeJS.ErrnoException =>
   Object.assign(new Error(`${code}: simulated`), { code });
 
 beforeEach(async () => {
-  project = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), "pkg-pie-fs-")));
+  project = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), "deps-piechart-fs-")));
   await fs.mkdir(path.join(project, "node_modules/pkg"), { recursive: true });
   await fs.writeFile(path.join(project, "node_modules/pkg/index.js"), "x".repeat(10));
 });

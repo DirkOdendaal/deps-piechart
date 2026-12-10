@@ -384,7 +384,7 @@ describe("runInteractive", () => {
     expect(atLeaf).not.toContain("enter open");
 
     input.press("\r"); // does nothing
-    input.press("x"); // nor does a key pkg-pie doesn't use
+    input.press("x"); // nor does a key deps-piechart doesn't use
     await sleep(30);
     expect(output.screen()).not.toContain("all packages ›");
 

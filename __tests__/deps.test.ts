@@ -55,7 +55,7 @@ const size = (relativeDir: string): number => sizes.get(relativeDir) ?? Number.N
 
 beforeEach(async () => {
   // The real path, since resolvePackage returns real paths (tmpdir can be a short 8.3 path).
-  project = await realpath(await mkdtemp(path.join(tmpdir(), "pkg-pie-deps-")));
+  project = await realpath(await mkdtemp(path.join(tmpdir(), "deps-piechart-deps-")));
   sizes.clear();
 });
 

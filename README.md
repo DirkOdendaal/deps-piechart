@@ -1,10 +1,10 @@
-# pkg-pie
+# deps-piechart
 
 See what's taking up space in `node_modules`, as a colored pie chart in your terminal.
 
-![pkg-pie showing a project's dependencies as a colored pie chart, with a list of names, sizes and percentages to its right and the largest one selected](docs/screenshot.png)
+![deps-piechart showing a project's dependencies as a colored pie chart, with a list of names, sizes and percentages to its right and the largest one selected](docs/screenshot.png)
 
-pkg-pie shows what each dependency in your `package.json` really costs: its own files plus
+deps-piechart shows what each dependency in your `package.json` really costs: its own files plus
 everything it pulls in that nothing else needs. What several dependencies share gets a slice of
 its own, so nothing is counted twice. In a terminal you can move through the list with the
 arrow keys and open a slice to see what's inside it.
@@ -14,26 +14,26 @@ arrow keys and open a slice to see what's inside it.
 Run it in any project folder that has a `node_modules` folder:
 
 ```sh
-npx pkg-pie
+npx deps-piechart
 ```
 
 Or point it at another project:
 
 ```sh
-npx pkg-pie path/to/project
+npx deps-piechart path/to/project
 ```
 
 To install it as a command:
 
 ```sh
-npm install --global pkg-pie
+npm install --global deps-piechart
 ```
 
 Requires Node.js 24 or newer.
 
 ## Interactive mode
 
-In a terminal, pkg-pie starts in interactive mode:
+In a terminal, deps-piechart starts in interactive mode:
 
 | Key | Action |
 | --- | --- |
@@ -82,13 +82,13 @@ too long for the window are cut off with "…".
 Show what your project needs to run, as a donut with 12 slices:
 
 ```sh
-npx pkg-pie --prod --slices 12 --hole 3
+npx deps-piechart --prod --slices 12 --hole 3
 ```
 
 Use the sizes in a script:
 
 ```sh
-npx pkg-pie --json
+npx deps-piechart --json
 ```
 
 ```json
@@ -163,8 +163,8 @@ out round; with a font or line spacing that makes cells taller, it looks slightl
 ## Contributing
 
 ```sh
-git clone https://github.com/DirkOdendaal/pkg-pie.git
-cd pkg-pie
+git clone https://github.com/DirkOdendaal/deps-piechart.git
+cd deps-piechart
 npm install
 npm run dev -- --help
 ```
