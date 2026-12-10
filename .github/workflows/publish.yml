@@ -28,11 +28,15 @@ jobs:
             exit 1
           fi
 
+      # npm stage needs a newer npm than Node 24 may bundle
+      - run: npm install --global npm@latest
+
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run test:coverage
 
-      # prepublishOnly runs the build. Trusted publishing needs no token
-      # and adds provenance automatically.
-      - run: npm publish
+      # Uploads the version to npm's staging area; it goes live only once a
+      # maintainer approves it on npmjs.com with 2FA. prepublishOnly runs the
+      # build. Trusted publishing needs no token and adds provenance.
+      - run: npm stage publish
