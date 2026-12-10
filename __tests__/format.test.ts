@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatPercent, shouldUseColor } from "../src/format";
+import { countOf, formatBytes, formatPercent, shouldUseColor } from "../src/format";
 
 describe("formatBytes", () => {
   it.each([
@@ -57,5 +57,13 @@ describe("shouldUseColor", () => {
   it("lets the --color / --no-color flag win over everything", () => {
     expect(shouldUseColor(true, { NO_COLOR: "1" }, false)).toBe(true);
     expect(shouldUseColor(false, { FORCE_COLOR: "1" }, true)).toBe(false);
+  });
+});
+
+describe("countOf", () => {
+  it("uses the singular only for exactly one", () => {
+    expect(countOf(1, "package")).toBe("1 package");
+    expect(countOf(0, "package")).toBe("0 packages");
+    expect(countOf(2, "dependency", "dependencies")).toBe("2 dependencies");
   });
 });

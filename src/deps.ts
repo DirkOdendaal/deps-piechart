@@ -1,6 +1,7 @@
 import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { countOf } from "./format";
 import type { Slice } from "./pie";
 import {
   NodeModulesNotFoundError,
@@ -309,7 +310,12 @@ export const totalsToSlices = (totals: DependencyTotals): Array<Slice> => {
       ...item.dependencies.map((dep) => ({ label: dep.name, size: dep.size })),
     ];
 
-    return { label: item.name, size: item.size, children };
+    return {
+      label: item.name,
+      size: item.size,
+      children,
+      title: `${item.name}: own files and what only it needs`,
+    };
   });
 
   if (totals.shared.length > 0) {
@@ -320,7 +326,8 @@ export const totalsToSlices = (totals: DependencyTotals): Array<Slice> => {
     }));
 
     slices.push({
-      label: `shared (${totals.shared.length} packages)`,
+      label: `shared (${countOf(totals.shared.length, "package")})`,
+      title: "shared: what more than one of your dependencies needs",
       size: children.reduce((sum, child) => sum + child.size, 0),
       children,
     });

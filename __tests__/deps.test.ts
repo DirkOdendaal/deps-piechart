@@ -259,11 +259,13 @@ describe("totalsToSlices", () => {
           { label: "a (own files)", size: 20 },
           { label: "a-dep", size: 10 },
         ],
+        title: "a: own files and what only it needs",
       },
       { label: "b", size: 5 },
       {
-        label: "shared (1 packages)",
+        label: "shared (1 package)",
         size: 8,
+        title: "shared: what more than one of your dependencies needs",
         children: [{ label: "common", size: 8, note: "used by a, b" }],
       },
     ]);

@@ -70,6 +70,8 @@ interface Level {
   growth: Array<number>;
   /** The label of the slice this level was opened from; undefined at the top. */
   label?: string;
+  /** The heading above the legend; undefined at the top. */
+  title?: string;
 }
 
 /**
@@ -211,11 +213,12 @@ export const fitRadius = (
 };
 
 /** A new drill-down level showing the given slices, with nothing grown yet. */
-const newLevel = (slices: ReadonlyArray<Slice>, label?: string): Level => ({
+const newLevel = (slices: ReadonlyArray<Slice>, opened?: Slice): Level => ({
   slices,
   selected: 0,
   growth: slices.map(() => 0),
-  label,
+  label: opened?.label,
+  title: opened === undefined ? undefined : (opened.title ?? opened.label),
 });
 
 /**
@@ -254,6 +257,7 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
       grow: level.growth,
       selected: level.selected,
       grandTotal: nested ? grandTotal : undefined,
+      title: level.title,
       width: output.columns ?? 80,
     };
     // When the pie is shrunk to fit, the hole shrinks with it so the donut keeps its shape.
@@ -348,7 +352,7 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
       return;
     }
 
-    stack.push(newLevel(groupSlices(slice.children, maxSlices), slice.label));
+    stack.push(newLevel(groupSlices(slice.children, maxSlices), slice));
     requestDraw();
     animate();
   };

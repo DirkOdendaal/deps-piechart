@@ -1,4 +1,4 @@
-import { formatBytes, formatPercent } from "./format";
+import { countOf, formatBytes, formatPercent } from "./format";
 
 export interface Slice {
   label: string;
@@ -12,6 +12,8 @@ export interface Slice {
   other?: boolean;
   /** Extra detail shown when the slice is selected, such as which packages use it. */
   note?: string;
+  /** The heading above the legend once the slice is opened. Default: its label. */
+  title?: string;
 }
 
 export interface ChartOptions {
@@ -35,6 +37,8 @@ export interface ChartOptions {
    * Adds a "% of all" column to the legend.
    */
   grandTotal?: number;
+  /** A heading shown above the legend, such as the name of the opened slice. */
+  title?: string;
 }
 
 /** The most slices a chart can show; each one needs its own color and fill character. */
@@ -131,7 +135,13 @@ export const groupSlices = (items: ReadonlyArray<Slice>, maxSlices: number): Arr
 
   return [
     ...kept,
-    { label: `other (${rest.length} packages)`, size: restSize, children: rest, other: true },
+    {
+      label: `other (${countOf(rest.length, "package")})`,
+      size: restSize,
+      children: rest,
+      other: true,
+      title: "other: the smaller slices",
+    },
   ];
 };
 
@@ -335,7 +345,11 @@ export const renderChart = (
   options: ChartOptions & { width: number },
 ): Array<string> => {
   const pie = renderPie(slices, options);
-  const legend = renderLegend(slices, options);
+  const rows = renderLegend(slices, options);
+  // The heading lines up with the swatches, past the selection column when there is one.
+  const indent = options.selected === undefined ? "" : "  ";
+  const title = options.color ? `\u001B[1m${options.title}\u001B[22m` : options.title;
+  const legend = options.title === undefined ? rows : [`${indent}${title}`, ...rows];
   const gap = "   ";
   const pieWidth = (options.radius + (options.margin ?? 0)) * 4;
   const legendWidth = Math.max(0, ...legend.map(visibleWidth));

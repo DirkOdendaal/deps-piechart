@@ -60,3 +60,12 @@ export const shouldUseColor = (
 
   return isTTY;
 };
+
+/**
+ * A count with its noun, in the singular for exactly one: "1 package", "3 packages".
+ * @param count - How many there are.
+ * @param singular - The noun for one.
+ * @param plural - The noun for any other count. Default: the singular with an "s".
+ */
+export const countOf = (count: number, singular: string, plural = `${singular}s`): string =>
+  `${count} ${count === 1 ? singular : plural}`;

@@ -4,7 +4,7 @@ import { parseArgs } from "node:util";
 
 import pkg from "../package.json" with { type: "json" };
 import { scanDependencyTotals, totalsToSlices } from "./deps";
-import { formatBytes, shouldUseColor } from "./format";
+import { countOf, formatBytes, shouldUseColor } from "./format";
 import {
   DEFAULT_GROW,
   MAX_GROW,
@@ -165,11 +165,12 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
     return 0;
   }
 
-  const scope = flat ? "packages" : prod ? "production dependencies" : "dependencies";
+  const noun = flat ? "package" : prod ? "production dependency" : "dependency";
+  const nouns = flat ? "packages" : prod ? "production dependencies" : "dependencies";
   const location = path.join(projectDir, "node_modules");
 
   if (total === 0) {
-    console.log(`No ${scope} with any files found in ${location}`);
+    console.log(`No ${nouns} with any files found in ${location}`);
 
     return 0;
   }
@@ -182,7 +183,7 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
 
   const slices = groupSlices(items, sliceCount);
   const fallback = hasManifest ? "" : " (no package.json, so every folder is shown)";
-  const header = `${packages.length} ${scope}, ${formatBytes(total)} in ${location}${fallback}`;
+  const header = `${countOf(packages.length, noun, nouns)}, ${formatBytes(total)} in ${location}${fallback}`;
   const interactive = shouldRunInteractive(
     values,
     process.env,

@@ -53,6 +53,7 @@ describe("groupSlices", () => {
           { label: "e", size: 5 },
         ],
         other: true,
+        title: "other: the smaller slices",
       },
     ]);
     expect(isOther(slices[2] ?? { label: "", size: 0 })).toBe(true);

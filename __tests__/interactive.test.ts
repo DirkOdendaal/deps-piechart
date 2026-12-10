@@ -349,6 +349,7 @@ describe("runInteractive", () => {
             { label: "app (own files)", size: 20 },
             { label: "dep", size: 10 },
           ],
+          title: "app: own files",
         },
         { label: "leaf", size: 10 },
       ],
@@ -372,6 +373,8 @@ describe("runInteractive", () => {
     const inside = output.screen();
 
     expect(inside).toContain("all packages › app · 30 B");
+    // The heading sits right above the list, lined up with the swatches.
+    expect(inside).toMatch(/\n {2}app: own files +\S+\n> ## app \(own files\)/);
     expect(inside).toContain("@@ dep              10 B");
     expect(inside).toContain("(66.7% of app, 50.0% of the total)");
 
