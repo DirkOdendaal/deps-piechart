@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   NodeModulesNotFoundError,
   folderSize,
+  hasPackageJson,
   readDirectDependencies,
   scanProject,
 } from "../src/scan";
@@ -108,5 +109,30 @@ describe("readDirectDependencies", () => {
       "dep",
       "optional",
     ]);
+  });
+});
+
+describe("readDirectDependencies with prod", () => {
+  it("leaves out devDependencies", async () => {
+    await writeFile(
+      path.join(project, "package.json"),
+      JSON.stringify({
+        dependencies: { dep: "1.0.0" },
+        devDependencies: { dev: "1.0.0" },
+        optionalDependencies: { optional: "1.0.0" },
+      }),
+    );
+
+    expect([...(await readDirectDependencies(project, true))].sort()).toEqual(["dep", "optional"]);
+  });
+});
+
+describe("hasPackageJson", () => {
+  it("tells whether the folder has a package.json", async () => {
+    expect(await hasPackageJson(project)).toBe(false);
+
+    await writeFile(path.join(project, "package.json"), "{}");
+
+    expect(await hasPackageJson(project)).toBe(true);
   });
 });

@@ -210,6 +210,30 @@ describe("scanDependencyTotals", () => {
     );
   });
 
+  it("leaves out devDependencies and what only they need with prod", async () => {
+    await writeFile(
+      path.join(project, "package.json"),
+      JSON.stringify({ dependencies: { app: "1.0.0" }, devDependencies: { tool: "1.0.0" } }),
+    );
+    await pkg("node_modules/app", 10, ["common"]);
+    await pkg("node_modules/tool", 10, ["common", "tool-dep"]);
+    await pkg("node_modules/common", 20);
+    await pkg("node_modules/tool-dep", 30);
+
+    const all = await scanDependencyTotals(project);
+    const prod = await scanDependencyTotals(project, true);
+
+    expect(all.shared.map((item) => item.name)).toEqual(["common"]);
+    expect(prod.shared).toEqual([]);
+    expect(prod.packages).toEqual([
+      {
+        name: "app",
+        size: size("node_modules/app") + size("node_modules/common"),
+        dependencies: [{ name: "common", size: size("node_modules/common") }],
+      },
+    ]);
+  });
+
   it("fails with a clear error when there is no node_modules", async () => {
     await writeManifest([]);
 

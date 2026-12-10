@@ -13,7 +13,7 @@ import {
   shouldRunInteractive,
 } from "./interactive";
 import { MAX_SLICES, type Slice, groupSlices, renderChart } from "./pie";
-import { NodeModulesNotFoundError, scanProject } from "./scan";
+import { NodeModulesNotFoundError, hasPackageJson, scanProject } from "./scan";
 
 const DEFAULT_SLICES = 8;
 const DEFAULT_RADIUS = 8;
@@ -37,8 +37,10 @@ Options:
                      (0 to radius - ${MIN_RING}, default: ${DEFAULT_HOLE})
   -g, --grow <n>     How many rows the selected slice grows outward in interactive mode
                      (${MIN_GROW}-${MAX_GROW}, default: ${DEFAULT_GROW})
-  -d, --direct       Show only the packages listed in package.json, each with everything
-                     only it needs; what several of them need is shown as "shared"
+  -p, --prod         Count only dependencies, not devDependencies: what your project
+                     needs to run
+  -f, --flat         Show every folder in node_modules as its own slice, instead of
+                     each dependency with what it needs (the default without a package.json)
   -s, --static       Print the chart and exit (also: --no-interactive)
       --json         Print sizes as JSON instead of a chart
       --color        Force colors on
@@ -48,8 +50,8 @@ Options:
 
 Interactive mode (the default in a terminal):
   Up/Down or k/j select a package, Home/End jump to the first/last.
-  Enter (or Right) opens "other" as a pie of its own, and with --direct also a
-  dependency or "shared"; Left, Backspace or Esc go back.
+  Enter (or Right) opens a dependency, "shared" or "other" as a pie of its own;
+  Left, Backspace or Esc go back.
   q quits, as does Esc at the top level.
   It turns itself off when output is piped, in CI, or with --json.
 `;
@@ -102,7 +104,8 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
       radius: { type: "string", short: "r" },
       hole: { type: "string", short: "o" },
       grow: { type: "string", short: "g" },
-      direct: { type: "boolean", short: "d" },
+      prod: { type: "boolean", short: "p" },
+      flat: { type: "boolean", short: "f" },
       static: { type: "boolean", short: "s" },
       interactive: { type: "boolean" },
       json: { type: "boolean" },
@@ -133,8 +136,20 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
   const hole = parseIntOption(values.hole, "hole", 0, radius - MIN_RING, DEFAULT_HOLE);
   const grow = parseIntOption(values.grow, "grow", MIN_GROW, MAX_GROW, DEFAULT_GROW);
   const projectDir = path.resolve(positionals[0] ?? ".");
-  const direct = values.direct === true;
-  const totals = direct ? await scanDependencyTotals(projectDir) : undefined;
+  const prod = values.prod === true;
+
+  if (prod && values.flat === true) {
+    throw new UsageError("--prod and --flat can't be used together");
+  }
+
+  const hasManifest = await hasPackageJson(projectDir);
+
+  if (prod && !hasManifest) {
+    throw new UsageError(`--prod needs a package.json, and ${projectDir} has none`);
+  }
+
+  const flat = values.flat === true || !hasManifest;
+  const totals = flat ? undefined : await scanDependencyTotals(projectDir, prod);
   const packages = totals?.packages ?? (await scanProject(projectDir));
   const sharedSize = (totals?.shared ?? []).reduce((sum, item) => sum + item.size, 0);
   const total = packages.reduce((sum, item) => sum + item.size, sharedSize);
@@ -150,7 +165,7 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
     return 0;
   }
 
-  const scope = direct ? "direct dependencies" : "packages";
+  const scope = flat ? "packages" : prod ? "production dependencies" : "dependencies";
   const location = path.join(projectDir, "node_modules");
 
   if (total === 0) {
@@ -166,7 +181,8 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
       : totalsToSlices(totals);
 
   const slices = groupSlices(items, sliceCount);
-  const header = `${packages.length} ${scope}, ${formatBytes(total)} in ${location}`;
+  const fallback = hasManifest ? "" : " (no package.json, so every folder is shown)";
+  const header = `${packages.length} ${scope}, ${formatBytes(total)} in ${location}${fallback}`;
   const interactive = shouldRunInteractive(
     values,
     process.env,

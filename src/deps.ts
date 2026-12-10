@@ -217,9 +217,13 @@ const bySize = (a: PackageSize, b: PackageSize): number =>
  * Measures each direct dependency of a project together with the packages only it needs.
  * Packages needed by more than one direct dependency are listed separately as shared.
  * @param projectDir - The project folder, which holds package.json and node_modules.
+ * @param prod - Leave out devDependencies, counting only what the project needs to run.
  * @throws {NodeModulesNotFoundError} When the project has no node_modules folder.
  */
-export const scanDependencyTotals = async (projectDir: string): Promise<DependencyTotals> => {
+export const scanDependencyTotals = async (
+  projectDir: string,
+  prod = false,
+): Promise<DependencyTotals> => {
   try {
     if (!(await stat(path.join(projectDir, "node_modules"))).isDirectory()) {
       throw new NodeModulesNotFoundError(projectDir);
@@ -232,7 +236,7 @@ export const scanDependencyTotals = async (projectDir: string): Promise<Dependen
   }
 
   const projectReal = await realpath(projectDir);
-  const directNames = [...(await readDirectDependencies(projectDir))];
+  const directNames = [...(await readDirectDependencies(projectDir, prod))];
   const roots = new Map<string, string>();
 
   for (const name of directNames) {

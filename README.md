@@ -4,9 +4,10 @@ See what's taking up space in `node_modules`, as a colored pie chart in your ter
 
 ![pkg-pie showing the twelve largest packages in a project as a colored pie chart, with a list of names, sizes and percentages](docs/screenshot.png)
 
-pkg-pie measures every installed package, lists the largest ones with their size and share of
-the total, and draws them as a pie chart. In a terminal you can move through the list with the
-arrow keys, and open the "other" slice to see what's inside it.
+pkg-pie shows what each dependency in your `package.json` really costs: its own files plus
+everything it pulls in that nothing else needs. What several dependencies share gets a slice of
+its own, so nothing is counted twice. In a terminal you can move through the list with the
+arrow keys and open a slice to see what's inside it.
 
 ## Usage
 
@@ -42,11 +43,12 @@ In a terminal, pkg-pie starts in interactive mode:
 | <kbd>←</kbd>, <kbd>Backspace</kbd> or <kbd>Esc</kbd> | Go back out of an opened slice |
 | <kbd>q</kbd> (or <kbd>Esc</kbd> at the top) | Quit |
 
-"Other" can be opened again inside itself, so you can work your way down to the smallest
-packages. With `--direct`, you can also open:
+You can open:
 
 - a dependency, to see its own files and each package only it needs;
-- "shared", to see the shared packages; selecting one shows which of your dependencies use it.
+- "shared", to see the shared packages; selecting one shows which of your dependencies use it;
+- "other", to see the smaller slices. "Other" can be opened again inside itself, so you can
+  work your way down to the smallest packages.
 
 Inside an opened slice, the list shows each part's share of that slice and of everything. The
 key hint shows "enter open" only when the selected slice can be opened.
@@ -63,7 +65,8 @@ Interactive mode turns itself off when the output is piped or redirected, in CI,
 | `-r, --radius <n>` | Pie radius in terminal rows (3–20) | 8 |
 | `-o, --hole <n>` | Donut hole radius in rows, from 0 (solid pie) to radius − 2 | 0 |
 | `-g, --grow <n>` | How many rows the selected slice grows in interactive mode (1–3) | 1 |
-| `-d, --direct` | Show only the packages listed in your `package.json`, each with everything only it needs (see [below](#direct-dependencies)) | Off |
+| `-p, --prod` | Count only `dependencies`, not `devDependencies`: what your project needs to run | Off |
+| `-f, --flat` | Show every folder in `node_modules` as its own slice (see [below](#flat-view)) | Off |
 | `-s, --static` | Print the chart and exit (same as `--no-interactive`) | Off |
 | `--json` | Print the sizes as JSON instead of a chart | Off |
 | `--color`, `--no-color` | Force colors on or off | Automatic |
@@ -75,10 +78,10 @@ so.
 
 ### Examples
 
-Show what each of your own dependencies costs, as a donut with 12 slices:
+Show what your project needs to run, as a donut with 12 slices:
 
 ```sh
-npx pkg-pie --direct --slices 12 --hole 3
+npx pkg-pie --prod --slices 12 --hole 3
 ```
 
 Use the sizes in a script:
@@ -90,33 +93,32 @@ npx pkg-pie --json
 ```json
 {
   "directory": "/home/you/project",
-  "total": 49409044,
+  "total": 143160632,
   "packages": [
-    { "name": "typescript", "size": 24346827 },
-    { "name": "prettier", "size": 11486965 }
+    {
+      "name": "vitest",
+      "size": 43372166,
+      "dependencies": [
+        { "name": "@rolldown/binding-win32-x64-msvc", "size": 25584581 },
+        { "name": "lightningcss-win32-x64-msvc", "size": 9501288 }
+      ]
+    }
+  ],
+  "shared": [
+    { "name": "@esbuild/win32-x64", "size": 11695109, "usedBy": ["tsup", "tsx", "vitest"] }
   ]
 }
 ```
 
-Sizes in the JSON output are in bytes. With `--direct`, each package also lists the
-`dependencies` only it needs, and a `shared` list gives the packages several of them need,
-with `usedBy` naming which.
+The lists are shortened here. Sizes in the JSON output are in bytes. Each package lists the `dependencies` only it needs, and
+`shared` lists the packages several of them need, with `usedBy` naming which. With `--flat`,
+`packages` has only names and sizes, and there is no `shared`.
 
 ## How sizes are measured
 
-- Each top-level package in `node_modules` is measured, scoped packages (`@scope/name`)
-  included. A package's size is the total size of all its files, including its own nested
-  `node_modules`.
-- Tool folders such as `.bin` and `.cache` are skipped.
-- Linked packages (pnpm, npm workspaces, `npm link`) are followed to where they really live.
-- Sizes are the files' byte counts, not the space they take on disk, and use decimal units
-  (1 kB = 1000 bytes), as npm does.
-
-### Direct dependencies
-
-With `--direct`, each slice is one package from your `package.json` (`dependencies`,
-`devDependencies` and `optionalDependencies`) plus everything it needs that none of your other
-direct dependencies need:
+Each slice is one package from your `package.json` (`dependencies`, `devDependencies` and
+`optionalDependencies`, or without `devDependencies` with `--prod`) plus everything it needs
+that none of your other direct dependencies need:
 
 - Dependencies are found the way Node finds them: a package's own nested `node_modules` first,
   then the folders above it. `dependencies`, `optionalDependencies` and `peerDependencies` are
@@ -126,13 +128,23 @@ direct dependencies need:
 - When one of your direct dependencies needs another, what that other one needs counts toward
   it, not as shared.
 - Installed packages that none of your direct dependencies need aren't shown.
+- Linked packages (pnpm, npm workspaces, `npm link`) are followed to where they really live.
+- Sizes are the files' byte counts, not the space they take on disk, and use decimal units
+  (1 kB = 1000 bytes), as npm does.
 
-Known limits:
+### Flat view
 
-- With pnpm, only packages linked at the top of `node_modules` are shown, so packages that
-  are only indirect dependencies don't appear. Use `--direct` to count them too.
-- A file shared between packages through a hard link (pnpm does this) counts once for every
-  package that contains it.
+With `--flat`, or when the folder has no `package.json`, each folder at the top of
+`node_modules` is its own slice, whether you installed it or something else pulled it in:
+
+- Scoped packages (`@scope/name`) are included. A package's size is the total size of all its
+  files, including its own nested `node_modules`.
+- Tool folders such as `.bin` and `.cache` are skipped.
+- With pnpm, only packages linked at the top of `node_modules` are shown, so packages that are
+  only indirect dependencies don't appear.
+
+Known limit: a file shared between packages through a hard link (pnpm does this) counts once for
+every package that contains it.
 
 ## Colors
 

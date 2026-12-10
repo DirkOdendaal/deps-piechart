@@ -141,11 +141,32 @@ export const listPackages = async (nodeModules: string): Promise<Array<PackageFo
   return groups.flat();
 };
 
-/** Reads the names of the packages a project depends on directly. */
-export const readDirectDependencies = async (projectDir: string): Promise<Set<string>> => {
+/** Whether a project folder has a package.json. */
+export const hasPackageJson = async (projectDir: string): Promise<boolean> => {
+  try {
+    return (await stat(path.join(projectDir, "package.json"))).isFile();
+  } catch (error) {
+    if (isMissingOrDenied(error)) {
+      return false;
+    }
+    throw error;
+  }
+};
+
+/**
+ * Reads the names of the packages a project depends on directly.
+ * @param projectDir - The project folder, which holds package.json.
+ * @param prod - Leave out devDependencies, keeping only what the project needs to run.
+ */
+export const readDirectDependencies = async (
+  projectDir: string,
+  prod = false,
+): Promise<Set<string>> => {
   const raw = await readFile(path.join(projectDir, "package.json"), "utf8");
   const manifest = JSON.parse(raw) as Record<string, unknown>;
-  const fields = ["dependencies", "devDependencies", "optionalDependencies"];
+  const fields = prod
+    ? ["dependencies", "optionalDependencies"]
+    : ["dependencies", "devDependencies", "optionalDependencies"];
   const names = fields.flatMap((field) => {
     const deps = manifest[field];
 
