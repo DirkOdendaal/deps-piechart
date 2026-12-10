@@ -374,7 +374,7 @@ describe("runInteractive", () => {
 
     expect(inside).toContain("all packages › app · 30 B");
     // The heading sits right above the list, lined up with the swatches.
-    expect(inside).toMatch(/\n {2}app: own files +\S+\n> ## app \(own files\)/);
+    expect(inside).toMatch(/ {5}app: own files\n.* {3}> ## app \(own files\)/);
     expect(inside).toContain("@@ dep              10 B");
     expect(inside).toContain("(66.7% of app, 50.0% of the total)");
 
@@ -419,7 +419,7 @@ describe("runInteractive", () => {
     const screen = output.screen();
 
     expect(screen).toContain("> ** pkg3"); // down 4 times, then up once
-    expect(screen.match(/^> /gm)).toHaveLength(1);
+    expect(screen.match(/ {3}> /g)).toHaveLength(1); // the selection marker, after the pie
     expect(screen.split("\n")[0]).toBe("6 packages");
 
     input.press("q");

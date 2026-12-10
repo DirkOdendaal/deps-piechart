@@ -337,8 +337,9 @@ export const renderLegend = (
 };
 
 /**
- * Puts the legend and the pie together, legend first: the legend on the left and the pie on the
- * right when the terminal is wide enough, otherwise the legend above the pie.
+ * Puts the pie and the legend together, pie first: the pie on the left and the legend on the
+ * right when the terminal is wide enough, otherwise the pie above the legend. With the pie first,
+ * it stays in the same place however long the names in the legend are.
  */
 export const renderChart = (
   slices: ReadonlyArray<Slice>,
@@ -354,24 +355,19 @@ export const renderChart = (
   const pieWidth = (options.radius + (options.margin ?? 0)) * 4;
   const legendWidth = Math.max(0, ...legend.map(visibleWidth));
 
-  if (legendWidth + gap.length + pieWidth > options.width) {
-    return [...legend, "", ...pie.map((line) => line.trimEnd())];
+  if (pieWidth + gap.length + legendWidth > options.width) {
+    return [...pie.map((line) => line.trimEnd()), "", ...legend];
   }
 
   const height = Math.max(pie.length, legend.length);
   const legendTop = Math.max(0, Math.floor((pie.length - legend.length) / 2));
-  const blankLegend = " ".repeat(legendWidth);
   const lines: Array<string> = [];
 
   for (let row = 0; row < height; row++) {
-    const legendLine = legend[row - legendTop];
-    const paddedLegend =
-      legendLine === undefined
-        ? blankLegend
-        : legendLine + " ".repeat(legendWidth - visibleWidth(legendLine));
     const pieLine = pie[row] ?? "";
+    const paddedPie = pieLine + " ".repeat(Math.max(0, pieWidth - visibleWidth(pieLine)));
 
-    lines.push(`${paddedLegend}${gap}${pieLine}`.trimEnd());
+    lines.push(`${paddedPie}${gap}${legend[row - legendTop] ?? ""}`.trimEnd());
   }
 
   return lines;

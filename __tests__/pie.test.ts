@@ -225,24 +225,39 @@ describe("renderChart", () => {
     { label: "b", size: 1 },
   ];
 
-  it("puts the legend on the left and the pie on the right when it fits", () => {
+  it("puts the pie on the left and the legend on the right when it fits", () => {
     const lines = renderChart(slices, { ...plain, width: 80 });
 
     expect(lines).toHaveLength(8);
     // The legend is centered beside the pie: rows 3 and 4 of 8.
-    expect(lines[3]).toMatch(/^## a {2}.*#$/);
-    expect(lines[4]).toMatch(/^@@ b {2}/);
-    // Rows without a legend entry are indented so the pie stays in one column.
-    expect(lines[0]?.indexOf("#")).toBeGreaterThan(lines[3]?.indexOf("%") ?? 0);
+    expect(lines[3]).toMatch(/^[#@]+ {3}## a {2}/);
+    expect(lines[4]).toMatch(/^[#@]+ {3}@@ b {2}/);
+    // The legend starts in the same column on every row, past the pie.
+    expect(lines[3]?.indexOf("## a")).toBe(lines[4]?.indexOf("@@ b"));
   });
 
-  it("puts the legend above the pie when the terminal is narrow", () => {
+  it("keeps the pie in the same place however long the names are", () => {
+    const short = renderChart(slices, { ...plain, width: 120 });
+    const long = renderChart(
+      [
+        { label: "a-much-longer-package-name", size: 2 },
+        { label: "b", size: 1 },
+      ],
+      { ...plain, width: 120 },
+    );
+    const pieOf = (lines: Array<string>): Array<string> =>
+      lines.map((line) => line.slice(0, plain.radius * 4));
+
+    expect(pieOf(long)).toEqual(pieOf(short));
+  });
+
+  it("puts the pie above the legend when the terminal is narrow", () => {
     const lines = renderChart(slices, { ...plain, width: 20 });
 
-    expect(lines).toHaveLength(2 + 1 + 8);
-    expect(lines[0]).toMatch(/^## a/);
-    expect(lines[1]).toMatch(/^@@ b/);
-    expect(lines[2]).toBe("");
-    expect(lines[6]).toMatch(/^[#@]+$/);
+    expect(lines).toHaveLength(8 + 1 + 2);
+    expect(lines[4]).toMatch(/^[#@]+$/);
+    expect(lines[8]).toBe("");
+    expect(lines[9]).toMatch(/^## a/);
+    expect(lines[10]).toMatch(/^@@ b/);
   });
 });
