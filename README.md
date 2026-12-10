@@ -74,8 +74,8 @@ Interactive mode turns itself off when the output is piped or redirected, in CI,
 | `-h, --help` | Show the help | |
 | `-v, --version` | Show the version | |
 
-In interactive mode, a radius too big for the window is reduced to fit, and the key hint says
-so.
+In interactive mode, a radius too big for the window's height or width is reduced to fit, and
+the key hint says so. Lines too long for the window are cut off with "…".
 
 ### Examples
 

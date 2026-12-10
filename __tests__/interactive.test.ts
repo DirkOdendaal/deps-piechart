@@ -122,18 +122,23 @@ describe("frameUpdate", () => {
 describe("fitRadius", () => {
   const height = (radius: number): number => radius * 2;
 
-  it("keeps the requested radius when it fits or the height is unknown", () => {
-    expect(fitRadius(8, 40, height)).toBe(8);
-    expect(fitRadius(20, undefined, height)).toBe(20);
+  it("keeps the requested radius when it fits or the size is unknown", () => {
+    expect(fitRadius(8, { rows: 40, columns: 80 }, height)).toBe(8);
+    expect(fitRadius(20, {}, height)).toBe(20);
   });
 
-  it("shrinks the radius until the frame fits", () => {
-    // 2 × radius + 6 lines around the chart + 1 for the cursor must fit in 30 rows.
-    expect(fitRadius(20, 30, height)).toBe(11);
+  it("shrinks the radius until the frame fits the window's height", () => {
+    // 2 × radius + 6 lines around the chart must fit in 30 rows.
+    expect(fitRadius(20, { rows: 30 }, height)).toBe(12);
+  });
+
+  it("shrinks the radius until the pie fits the window's width", () => {
+    // (radius + 1 row to grow) × 4 columns must fit in 52 columns.
+    expect(fitRadius(20, { rows: 100, columns: 52 }, height, 1)).toBe(12);
   });
 
   it("never goes below the smallest radius", () => {
-    expect(fitRadius(20, 5, height)).toBe(3);
+    expect(fitRadius(20, { rows: 5, columns: 5 }, height)).toBe(3);
   });
 });
 
@@ -277,6 +282,32 @@ describe("runInteractive", () => {
 
     expect(after).toContain("> @@ ms");
     expect(after).not.toContain("q quit");
+  });
+
+  it("shrinks the pie to fit a narrow window", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+
+    output.columns = 40;
+
+    const done = runInteractive({
+      slices,
+      maxSlices: 8,
+      radius: 12,
+      color: false,
+      header: "2 packages",
+      input,
+      output,
+      frameMs: 1,
+    });
+
+    await sleep(30);
+
+    // (9 + 1 row to grow) × 4 = 40 columns, the widest pie that fits.
+    expect(output.screen()).toContain("radius 12 → 9");
+
+    input.press("q");
+    await done;
   });
 
   it("redraws cleanly at the new size when the window is resized", async () => {
@@ -504,7 +535,7 @@ describe("runInteractive", () => {
     await sleep(50);
     const screen = output.screen();
 
-    expect(screen).toMatch(/radius 20 → \d+ to fit the window/);
+    expect(screen).toMatch(/radius 20 → \d+ to fit$/m);
     // The frame plus the line the cursor rests on fit in the window.
     expect(screen.split("\n").length).toBeLessThanOrEqual(20);
 

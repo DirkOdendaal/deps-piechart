@@ -198,25 +198,30 @@ export const frameUpdate = (
 };
 
 /**
- * The largest radius, up to `requested`, at which the whole frame fits in the terminal's height.
- * A frame taller than the window would scroll on every redraw.
+ * The largest radius, up to `requested`, at which the whole frame fits in the terminal: every
+ * line in its height, and the pie, with room to grow, in its width. Anything that does not fit
+ * would be cut off at the window's edge.
  * @param requested - The radius asked for with --radius.
- * @param rows - The terminal's height, or undefined when it is unknown.
+ * @param size - The terminal's size.
+ * @param size.rows - Its height in rows, or undefined when it is unknown.
+ * @param size.columns - Its width in columns, or undefined when it is unknown.
  * @param chartHeight - How many lines the chart takes at a given radius.
+ * @param margin - How many rows the selected slice grows past the radius.
  */
 export const fitRadius = (
   requested: number,
-  rows: number | undefined,
+  size: { rows?: number; columns?: number },
   chartHeight: (radius: number) => number,
+  margin = 0,
 ): number => {
-  if (rows === undefined) {
-    return requested;
-  }
-
+  const { rows, columns } = size;
+  // The pie is 4 columns wide for each row of radius, the same as `renderChart` reserves.
+  const fits = (radius: number): boolean =>
+    (rows === undefined || chartHeight(radius) + LINES_AROUND_CHART <= rows) &&
+    (columns === undefined || (radius + margin) * 4 <= columns);
   let radius = requested;
 
-  // One spare line, because the cursor rests on the line below the frame.
-  while (radius > MIN_RADIUS && chartHeight(radius) + LINES_AROUND_CHART + 1 > rows) {
+  while (radius > MIN_RADIUS && !fits(radius)) {
     radius--;
   }
 
@@ -275,10 +280,11 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
     const holeAt = (pieRadius: number): number => Math.round((hole * pieRadius) / radius);
     const shownRadius = fitRadius(
       radius,
-      output.rows,
+      output,
       (candidate) =>
         renderChart(level.slices, { ...chartOptions, radius: candidate, hole: holeAt(candidate) })
           .length,
+      grow,
     );
     const chart = renderChart(level.slices, {
       ...chartOptions,
@@ -290,8 +296,7 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
         ` · ${formatBytes(levelTotal)}`
       : "";
     const selectedSlice = level.slices[level.selected];
-    const shrunk =
-      shownRadius < radius ? ` · radius ${radius} → ${shownRadius} to fit the window` : "";
+    const shrunk = shownRadius < radius ? ` · radius ${radius} → ${shownRadius} to fit` : "";
     const hint = keyHint(selectedSlice !== undefined && canOpen(selectedSlice), nested) + shrunk;
     const frame = [
       header,
