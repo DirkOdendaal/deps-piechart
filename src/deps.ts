@@ -1,6 +1,7 @@
 import { lstat, readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
+import type { Slice } from "./pie";
 import {
   NodeModulesNotFoundError,
   type PackageSize,
@@ -283,4 +284,43 @@ export const scanDependencyTotals = async (projectDir: string): Promise<Dependen
   });
 
   return { packages: packages.sort(bySize), shared: shared.sort(bySize) };
+};
+
+/**
+ * Turns dependency totals into chart slices. A dependency's slice opens into its own files and
+ * the packages only it needs; the "shared" slice opens into the shared packages, each noting
+ * which direct dependencies use it.
+ * @param totals - The result of `scanDependencyTotals`.
+ * @returns One slice per direct dependency, plus a "shared" slice when anything is shared.
+ */
+export const totalsToSlices = (totals: DependencyTotals): Array<Slice> => {
+  const slices = totals.packages.map((item): Slice => {
+    if (item.dependencies.length === 0) {
+      return { label: item.name, size: item.size };
+    }
+
+    const depsSize = item.dependencies.reduce((sum, dep) => sum + dep.size, 0);
+    const children: Array<Slice> = [
+      { label: `${item.name} (own files)`, size: item.size - depsSize },
+      ...item.dependencies.map((dep) => ({ label: dep.name, size: dep.size })),
+    ];
+
+    return { label: item.name, size: item.size, children };
+  });
+
+  if (totals.shared.length > 0) {
+    const children = totals.shared.map((item): Slice => ({
+      label: item.name,
+      size: item.size,
+      note: `used by ${item.usedBy.join(", ")}`,
+    }));
+
+    slices.push({
+      label: `shared (${totals.shared.length} packages)`,
+      size: children.reduce((sum, child) => sum + child.size, 0),
+      children,
+    });
+  }
+
+  return slices;
 };

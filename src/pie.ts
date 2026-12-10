@@ -3,8 +3,15 @@ import { formatBytes, formatPercent } from "./format";
 export interface Slice {
   label: string;
   size: number;
-  /** For the "other" slice: the items it groups, so they can be opened as a pie of their own. */
+  /**
+   * What the slice is made of, so it can be opened as a pie of its own: the items an "other" slice
+   * groups, or a package's own files and its dependencies.
+   */
   children?: ReadonlyArray<Slice>;
+  /** Marks the "other" slice made by `groupSlices`, which is drawn in grey. */
+  other?: boolean;
+  /** Extra detail shown when the slice is selected, such as which packages use it. */
+  note?: string;
 }
 
 export interface ChartOptions {
@@ -68,8 +75,11 @@ interface SliceStyle {
   fill: string;
 }
 
-/** Whether a slice is an "other" slice made by `groupSlices`, which can be opened. */
-export const isOther = (slice: Slice): boolean => slice.children !== undefined;
+/** Whether a slice is an "other" slice made by `groupSlices`. */
+export const isOther = (slice: Slice): boolean => slice.other === true;
+
+/** Whether a slice can be opened as a pie of its own. */
+export const canOpen = (slice: Slice): boolean => (slice.children?.length ?? 0) > 0;
 
 /** The color and fill character for a slice. The "other" slice is always grey dots. */
 const styleOf = (slices: ReadonlyArray<Slice>, index: number): SliceStyle => {
@@ -119,7 +129,10 @@ export const groupSlices = (items: ReadonlyArray<Slice>, maxSlices: number): Arr
   const rest = sorted.slice(maxSlices - 1);
   const restSize = rest.reduce((sum, slice) => sum + slice.size, 0);
 
-  return [...kept, { label: `other (${rest.length} packages)`, size: restSize, children: rest }];
+  return [
+    ...kept,
+    { label: `other (${rest.length} packages)`, size: restSize, children: rest, other: true },
+  ];
 };
 
 /**

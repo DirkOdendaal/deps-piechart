@@ -78,6 +78,17 @@ describe("describeSlice", () => {
       "ms: 1.0 MB (25.0% of other, 10.0% of the total)",
     );
   });
+
+  it("names the opened slice without its count, and adds the slice's note", () => {
+    const parts = [
+      { label: "a", size: 3 },
+      { label: "b", size: 1, note: "used by x, y" },
+    ];
+
+    expect(describeSlice(parts, 1, 8, "shared (2 packages)")).toBe(
+      "b: 1 B (25.0% of shared, 12.5% of the total) · used by x, y",
+    );
+  });
 });
 
 describe("frameUpdate", () => {
@@ -321,6 +332,60 @@ describe("runInteractive", () => {
     expect(backWithEscape).toContain("> .. other (3 packages)");
     expect(backWithEscape).not.toContain("all packages ›");
     expect(backWithEscape).not.toContain("of all"); // no leftovers from the opened level
+
+    input.press("q");
+    await done;
+  });
+
+  it("opens a package slice into its parts and keeps its color", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const done = runInteractive({
+      slices: [
+        {
+          label: "app",
+          size: 30,
+          children: [
+            { label: "app (own files)", size: 20 },
+            { label: "dep", size: 10 },
+          ],
+        },
+        { label: "leaf", size: 10 },
+      ],
+      maxSlices: 8,
+      radius: 3,
+      color: false,
+      header: "2 direct dependencies",
+      input,
+      output,
+      frameMs: 1,
+    });
+
+    await sleep(30);
+    const top = output.screen();
+
+    expect(top).toContain("> ## app");
+    expect(top).toContain("enter open");
+
+    input.press("\r");
+    await sleep(30);
+    const inside = output.screen();
+
+    expect(inside).toContain("all packages › app · 30 B");
+    expect(inside).toContain("@@ dep              10 B");
+    expect(inside).toContain("(66.7% of app, 50.0% of the total)");
+
+    input.press("\u001B[D");
+    input.press("\u001B[B"); // down to "leaf", which has no parts
+    await sleep(30);
+    const atLeaf = output.screen();
+
+    expect(atLeaf).toContain("> @@ leaf");
+    expect(atLeaf).not.toContain("enter open");
+
+    input.press("\r"); // does nothing
+    await sleep(30);
+    expect(output.screen()).not.toContain("all packages ›");
 
     input.press("q");
     await done;

@@ -38,12 +38,18 @@ In a terminal, pkg-pie starts in interactive mode:
 | --- | --- |
 | <kbd>↑</kbd> / <kbd>↓</kbd> or <kbd>k</kbd> / <kbd>j</kbd> | Select a package; its slice grows outward |
 | <kbd>Home</kbd> / <kbd>End</kbd> | Jump to the first or last package |
-| <kbd>Enter</kbd> or <kbd>→</kbd> | Open "other" as a pie of its own |
-| <kbd>←</kbd>, <kbd>Backspace</kbd> or <kbd>Esc</kbd> | Go back out of "other" |
+| <kbd>Enter</kbd> or <kbd>→</kbd> | Open the selected slice as a pie of its own, when it has parts |
+| <kbd>←</kbd>, <kbd>Backspace</kbd> or <kbd>Esc</kbd> | Go back out of an opened slice |
 | <kbd>q</kbd> (or <kbd>Esc</kbd> at the top) | Quit |
 
 "Other" can be opened again inside itself, so you can work your way down to the smallest
-packages. Inside "other", the list shows each package's share of "other" and of everything.
+packages. With `--direct`, you can also open:
+
+- a dependency, to see its own files and each package only it needs;
+- "shared", to see the shared packages; selecting one shows which of your dependencies use it.
+
+Inside an opened slice, the list shows each part's share of that slice and of everything. The
+key hint shows "enter open" only when the selected slice can be opened.
 
 Interactive mode turns itself off when the output is piped or redirected, in CI, or with
 `--json`. Use `--static` to print the chart and exit.

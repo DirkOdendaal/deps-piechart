@@ -52,6 +52,7 @@ describe("groupSlices", () => {
           { label: "d", size: 5 },
           { label: "e", size: 5 },
         ],
+        other: true,
       },
     ]);
     expect(isOther(slices[2] ?? { label: "", size: 0 })).toBe(true);
@@ -95,7 +96,7 @@ describe("renderPie", () => {
     const rows = renderPie(
       [
         { label: "a", size: 1 },
-        { label: "other (2 packages)", size: 1, children: [] },
+        { label: "other (2 packages)", size: 1, children: [], other: true },
       ],
       plain,
     );

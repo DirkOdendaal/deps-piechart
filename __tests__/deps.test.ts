@@ -4,7 +4,7 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ownSize, resolvePackage, scanDependencyTotals } from "../src/deps";
+import { ownSize, resolvePackage, scanDependencyTotals, totalsToSlices } from "../src/deps";
 import { NodeModulesNotFoundError } from "../src/scan";
 
 let project: string;
@@ -214,5 +214,38 @@ describe("scanDependencyTotals", () => {
     await writeManifest([]);
 
     await expect(scanDependencyTotals(project)).rejects.toBeInstanceOf(NodeModulesNotFoundError);
+  });
+});
+
+describe("totalsToSlices", () => {
+  it("gives dependency slices their parts and adds a shared slice", () => {
+    const slices = totalsToSlices({
+      packages: [
+        { name: "a", size: 30, dependencies: [{ name: "a-dep", size: 10 }] },
+        { name: "b", size: 5, dependencies: [] },
+      ],
+      shared: [{ name: "common", size: 8, usedBy: ["a", "b"] }],
+    });
+
+    expect(slices).toEqual([
+      {
+        label: "a",
+        size: 30,
+        children: [
+          { label: "a (own files)", size: 20 },
+          { label: "a-dep", size: 10 },
+        ],
+      },
+      { label: "b", size: 5 },
+      {
+        label: "shared (1 packages)",
+        size: 8,
+        children: [{ label: "common", size: 8, note: "used by a, b" }],
+      },
+    ]);
+  });
+
+  it("leaves out the shared slice when nothing is shared", () => {
+    expect(totalsToSlices({ packages: [], shared: [] })).toEqual([]);
   });
 });

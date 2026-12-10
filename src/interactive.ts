@@ -1,7 +1,7 @@
 import { emitKeypressEvents } from "node:readline";
 
 import { formatBytes, formatPercent } from "./format";
-import { type Slice, groupSlices, isOther, renderChart } from "./pie";
+import { type Slice, canOpen, groupSlices, renderChart } from "./pie";
 
 /** Default for how far (in rows) the selected slice reaches past the pie's edge. */
 export const DEFAULT_GROW = 1;
@@ -47,7 +47,7 @@ export interface ScreenOutput extends NodeJS.EventEmitter {
 export interface InteractiveOptions {
   /** The top-level slices, already grouped with `groupSlices`. */
   slices: ReadonlyArray<Slice>;
-  /** How many slices to show when an "other" slice is opened. */
+  /** How many slices to show when a slice is opened. */
   maxSlices: number;
   radius: number;
   /** Radius (in rows) of the donut hole; 0 draws a solid pie. Default 0. */
@@ -63,12 +63,12 @@ export interface InteractiveOptions {
   frameMs?: number;
 }
 
-/** One pie on the drill-down stack: the top level, or an opened "other" slice. */
+/** One pie on the drill-down stack: the top level, or an opened slice. */
 interface Level {
   slices: ReadonlyArray<Slice>;
   selected: number;
   growth: Array<number>;
-  /** The label of the "other" slice this level was opened from; undefined at the top. */
+  /** The label of the slice this level was opened from; undefined at the top. */
   label?: string;
 }
 
@@ -127,13 +127,16 @@ export const stepGrowth = (
  * The line under the chart that describes the selected slice.
  * @param slices - The slices of the pie being shown.
  * @param selected - Index of the selected slice.
- * @param grandTotal - Size of everything scanned. When the pie shows only part of it (inside
- * "other"), the line gives both the share of that part and the share of everything.
+ * @param grandTotal - Size of everything scanned. When the pie shows only part of it (an opened
+ * slice), the line gives both the share of that part and the share of everything.
+ * @param partLabel - The label of the opened slice, used to name the part. Any count in
+ * parentheses, such as in "other (12 packages)", is left out.
  */
 export const describeSlice = (
   slices: ReadonlyArray<Slice>,
   selected: number,
   grandTotal?: number,
+  partLabel = "other",
 ): string => {
   const slice = slices[selected];
 
@@ -145,9 +148,10 @@ export const describeSlice = (
   const shares =
     grandTotal === undefined || grandTotal === total
       ? `${formatPercent(slice.size / total)} of the total`
-      : `${formatPercent(slice.size / total)} of other, ${formatPercent(slice.size / grandTotal)} of the total`;
+      : `${formatPercent(slice.size / total)} of ${partLabel.replace(/ \(.*\)$/, "")}, ${formatPercent(slice.size / grandTotal)} of the total`;
+  const note = slice.note === undefined ? "" : ` · ${slice.note}`;
 
-  return `${slice.label}: ${formatBytes(slice.size)} (${shares})`;
+  return `${slice.label}: ${formatBytes(slice.size)} (${shares})${note}`;
 };
 
 /** The key hint at the bottom, listing only the keys that do something right now. */
@@ -216,8 +220,8 @@ const newLevel = (slices: ReadonlyArray<Slice>, label?: string): Level => ({
 
 /**
  * Shows the chart and lets the user move through the legend with the arrow keys.
- * The selected slice grows outward in a short animation. Enter on an "other" slice opens it as a
- * pie of its own; left arrow, Backspace or Esc go back. Resolves when the user quits.
+ * The selected slice grows outward in a short animation. Enter on a slice that has parts, such as
+ * "other", opens it as a pie of its own; left arrow, Backspace or Esc go back. Resolves when the user quits.
  */
 export const runInteractive = (options: InteractiveOptions): Promise<void> => {
   const { maxSlices, radius, color, header, input, output } = options;
@@ -273,14 +277,14 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
     const selectedSlice = level.slices[level.selected];
     const shrunk =
       shownRadius < radius ? ` · radius ${radius} → ${shownRadius} to fit the window` : "";
-    const hint = keyHint(selectedSlice !== undefined && isOther(selectedSlice), nested) + shrunk;
+    const hint = keyHint(selectedSlice !== undefined && canOpen(selectedSlice), nested) + shrunk;
     const lines = [
       header,
       breadcrumb,
       "",
       ...chart,
       "",
-      describeSlice(level.slices, level.selected, nested ? grandTotal : undefined),
+      describeSlice(level.slices, level.selected, nested ? grandTotal : undefined, level.label),
       color ? `${ESC}2m${hint}${ESC}22m` : hint,
     ];
 
@@ -336,11 +340,11 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
     }
   };
 
-  /** Opens the selected slice as a pie of its own, if it is an "other" slice. */
+  /** Opens the selected slice as a pie of its own, if it has parts. */
   const open = (): void => {
     const slice = current().slices[current().selected];
 
-    if (slice?.children === undefined) {
+    if (slice?.children === undefined || !canOpen(slice)) {
       return;
     }
 

@@ -3,7 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import pkg from "../package.json" with { type: "json" };
-import { scanDependencyTotals } from "./deps";
+import { scanDependencyTotals, totalsToSlices } from "./deps";
 import { formatBytes, shouldUseColor } from "./format";
 import {
   DEFAULT_GROW,
@@ -48,7 +48,8 @@ Options:
 
 Interactive mode (the default in a terminal):
   Up/Down or k/j select a package, Home/End jump to the first/last.
-  Enter (or Right) opens "other" as a pie of its own; Left, Backspace or Esc go back.
+  Enter (or Right) opens "other" as a pie of its own, and with --direct also a
+  dependency or "shared"; Left, Backspace or Esc go back.
   q quits, as does Esc at the top level.
   It turns itself off when output is piped, in CI, or with --json.
 `;
@@ -159,17 +160,10 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
   }
 
   const color = shouldUseColor(values.color, process.env, process.stdout.isTTY === true);
-  const items: Array<Slice> = packages.map((item) => ({
-    label: item.name,
-    size: item.size,
-  }));
-
-  if (totals !== undefined && sharedSize > 0) {
-    items.push({
-      label: `shared (${totals.shared.length} packages)`,
-      size: sharedSize,
-    });
-  }
+  const items: Array<Slice> =
+    totals === undefined
+      ? packages.map((item) => ({ label: item.name, size: item.size }))
+      : totalsToSlices(totals);
 
   const slices = groupSlices(items, sliceCount);
   const header = `${packages.length} ${scope}, ${formatBytes(total)} in ${location}`;
