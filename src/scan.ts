@@ -43,15 +43,17 @@ export const readDirSafe = async (dir: string): Promise<Array<Dirent>> => {
  * Adds up the size of every file under a folder.
  * Symlinks inside the folder are not followed: they point at files that are counted where they live
  * (e.g. node_modules/.bin links), and following them could loop forever.
+ * @param dir - The folder to measure.
+ * @param skip - The name of a folder directly inside `dir` to leave out, such as "node_modules".
  */
-export const folderSize = async (dir: string): Promise<number> => {
+export const folderSize = async (dir: string, skip?: string): Promise<number> => {
   const entries = await readDirSafe(dir);
   const sizes = await Promise.all(
     entries.map(async (entry) => {
       const fullPath = path.join(dir, entry.name);
 
       if (entry.isDirectory()) {
-        return folderSize(fullPath);
+        return entry.name === skip ? 0 : folderSize(fullPath);
       }
 
       if (entry.isFile()) {
@@ -176,14 +178,18 @@ export const readDirectDependencies = async (
   return new Set(names);
 };
 
-/** Measures every package in a project's node_modules, largest first. */
-export const scanProject = async (projectDir: string): Promise<Array<PackageSize>> => {
+/**
+ * Finds a project's node_modules folder.
+ * @param projectDir - The project folder.
+ * @returns The path of its node_modules folder.
+ * @throws {NodeModulesNotFoundError} When there is no node_modules folder, or it is not readable.
+ */
+export const findNodeModules = async (projectDir: string): Promise<string> => {
   const nodeModules = path.join(projectDir, "node_modules");
+  let isFolder: boolean;
 
   try {
-    if (!(await stat(nodeModules)).isDirectory()) {
-      throw new NodeModulesNotFoundError(projectDir);
-    }
+    isFolder = (await stat(nodeModules)).isDirectory();
   } catch (error) {
     if (isMissingOrDenied(error)) {
       throw new NodeModulesNotFoundError(projectDir);
@@ -191,6 +197,16 @@ export const scanProject = async (projectDir: string): Promise<Array<PackageSize
     throw error;
   }
 
+  if (!isFolder) {
+    throw new NodeModulesNotFoundError(projectDir);
+  }
+
+  return nodeModules;
+};
+
+/** Measures every package in a project's node_modules, largest first. */
+export const scanProject = async (projectDir: string): Promise<Array<PackageSize>> => {
+  const nodeModules = await findNodeModules(projectDir);
   const packages = await listPackages(nodeModules);
   const sized = await Promise.all(
     packages.map(async (pkg) => ({

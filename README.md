@@ -174,7 +174,7 @@ npm run dev -- --help
 | `npm run dev -- [options]` | Run the CLI from source |
 | `npm test` | Run the tests (Vitest) |
 | `npm run test:watch` | Re-run tests on save |
-| `npm run test:coverage` | Tests with a coverage report |
+| `npm run test:coverage` | Tests with a coverage report; fails below 100% |
 | `npm run typecheck` | Type-check with TypeScript |
 | `npm run lint` / `npm run lint:fix` | Lint and format (ESLint with Prettier) |
 | `npm run build` | Build `dist/cli.js` with tsup |
@@ -182,6 +182,9 @@ npm run dev -- --help
 Conventions:
 
 - Every function and class in `src/` needs a doc comment; ESLint enforces it.
+- Tests cover 100% of `src/`: every statement, branch, function and line. `npm run test:coverage`
+  fails below that. Code that can never run, such as a fallback only the type checker needs, is
+  marked with `/* v8 ignore next */` and a comment saying why; anything else gets a test.
 - Branches are named `feat/…`, `fix/…`, `chore/…` or `sec/…`, and commit messages start with
   the same type, like `feat: add a size filter`.
 - `main` has a linear history: pull requests are merged with "Rebase and merge".

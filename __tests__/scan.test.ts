@@ -136,3 +136,46 @@ describe("hasPackageJson", () => {
     expect(await hasPackageJson(project)).toBe(true);
   });
 });
+
+describe("scanProject with unusual node_modules contents", () => {
+  it("skips plain files, including inside a scope folder", async () => {
+    await file("node_modules/pkg/index.js", 10);
+    await file("node_modules/README.md", 500);
+    await file("node_modules/@scope/notes.txt", 500);
+
+    expect(await scanProject(project)).toEqual([{ name: "pkg", size: 10 }]);
+  });
+
+  it("skips broken links and does not follow links inside a package", async () => {
+    await file("node_modules/pkg/index.js", 10);
+    await file("elsewhere/big.js", 1000);
+    await file("gone/index.js", 1);
+    // A link inside a package points at files counted where they live, so it adds nothing.
+    await symlink(
+      path.join(project, "elsewhere"),
+      path.join(project, "node_modules/pkg/linked"),
+      "junction",
+    );
+    await symlink(
+      path.join(project, "gone"),
+      path.join(project, "node_modules/broken"),
+      "junction",
+    );
+    await rm(path.join(project, "gone"), { recursive: true });
+
+    expect(await scanProject(project)).toEqual([{ name: "pkg", size: 10 }]);
+  });
+
+  it("sorts packages of the same size by name", async () => {
+    await file("node_modules/b/index.js", 10);
+    await file("node_modules/a/index.js", 10);
+
+    expect((await scanProject(project)).map((pkg) => pkg.name)).toEqual(["a", "b"]);
+  });
+
+  it("fails with a clear error when node_modules is a file", async () => {
+    await file("node_modules", 1);
+
+    await expect(scanProject(project)).rejects.toBeInstanceOf(NodeModulesNotFoundError);
+  });
+});

@@ -115,8 +115,7 @@ export const stepGrowth = (
 ): boolean => {
   let changed = false;
 
-  for (let index = 0; index < growth.length; index++) {
-    const current = growth[index] ?? 0;
+  growth.forEach((current, index) => {
     const target = index === selected ? fullGrowth : 0;
 
     if (current !== target) {
@@ -126,7 +125,7 @@ export const stepGrowth = (
           : Math.max(target, current - GROW_STEP);
       changed = true;
     }
-  }
+  });
 
   return changed;
 };
@@ -253,7 +252,9 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
   let timer: ReturnType<typeof setInterval> | undefined;
 
   /** The level being shown: the last one on the stack. */
-  const current = (): Level => stack[stack.length - 1] ?? newLevel(options.slices);
+  // The stack always holds the top level, so the fallback, for the type checker, never runs.
+  /* v8 ignore next */
+  const current = (): Level => stack.at(-1) ?? newLevel(options.slices);
 
   /** Draws the current level, rewriting only the lines that changed since the last frame. */
   const draw = (): void => {

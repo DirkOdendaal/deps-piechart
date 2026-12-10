@@ -79,33 +79,28 @@ interface SliceStyle {
   fill: string;
 }
 
-/** Whether a slice is an "other" slice made by `groupSlices`. */
-export const isOther = (slice: Slice): boolean => slice.other === true;
-
 /** Whether a slice can be opened as a pie of its own. */
 export const canOpen = (slice: Slice): boolean => (slice.children?.length ?? 0) > 0;
 
 /** The color and fill character for a slice. The "other" slice is always grey dots. */
 const styleOf = (slices: ReadonlyArray<Slice>, index: number): SliceStyle => {
-  const slice = slices[index];
-
-  if (slice !== undefined && isOther(slice)) {
+  if (slices[index]?.other === true) {
     return { color: OTHER_COLOR, fill: OTHER_FILL };
   }
 
+  // The index is always in range, so the fallbacks, which only satisfy the type checker, never run.
   return {
-    color: COLORS[index % COLORS.length] ?? 7,
-    fill: FILLS[index % FILLS.length] ?? "#",
+    color: /* v8 ignore next */ COLORS[index % COLORS.length] ?? 7,
+    fill: /* v8 ignore next */ FILLS[index % FILLS.length] ?? "#",
   };
 };
 
-/** Wraps text in an ANSI foreground color, or returns it unchanged when colors are off. */
-const paint = (text: string, color: number, enabled: boolean): string =>
-  enabled ? `\u001B[38;5;${color}m${text}\u001B[39m` : text;
+/** Wraps text in an ANSI foreground color. */
+const paint = (text: string, color: number): string => `\u001B[38;5;${color}m${text}\u001B[39m`;
 
 /** The two-character color sample shown before each legend row. */
 const swatch = (style: SliceStyle, color: boolean): string =>
-  color ? paint(SOLID.repeat(2), style.color, true) : style.fill.repeat(2);
+  color ? paint(SOLID.repeat(2), style.color) : style.fill.repeat(2);
 
 // eslint-disable-next-line no-control-regex -- matching ANSI escape codes is the point
 const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
@@ -125,7 +120,7 @@ export const fitWidth = (text: string, width: number): string => {
   }
 
   // eslint-disable-next-line no-control-regex -- splitting on ANSI escape codes is the point
-  const tokens = text.match(/\u001B\[[0-9;]*m|[^\u001B]/g) ?? [];
+  const tokens = Array.from(text.matchAll(/\u001B\[[0-9;]*m|[^\u001B]/g), (match) => match[0]);
   let result = "";
   let shown = 0;
   let colored = false;
@@ -216,7 +211,8 @@ export const renderPie = (slices: ReadonlyArray<Slice>, options: ChartOptions): 
     const fraction = angle / (2 * Math.PI);
     const index = ends.findIndex((end) => fraction < end);
 
-    return index === -1 ? slices.length - 1 : index;
+    // The last end is exactly 1 and the fraction is always below it, so a slice is always found.
+    return index === -1 ? /* v8 ignore next */ slices.length - 1 : index;
   };
 
   const rows: Array<string> = [];
@@ -338,22 +334,28 @@ export const renderLegend = (
   const { color, selected, grandTotal } = options;
   const total = slices.reduce((sum, slice) => sum + slice.size, 0);
   const share = (size: number, of: number): string => formatPercent(of > 0 ? size / of : 0);
-  const columns = slices.map((slice) => [
+  const rows = slices.map((slice) => [
     slice.label,
     formatBytes(slice.size),
     share(slice.size, total),
     ...(grandTotal === undefined ? [] : [`${share(slice.size, grandTotal)} of all`]),
   ]);
-  const widths = (columns[0] ?? []).map((_, column) =>
-    Math.max(...columns.map((cells) => (cells[column] ?? "").length)),
+  // The widest cell in each column; the first row starts from nothing.
+  const widths = rows.reduce<Array<number>>(
+    (widest, cells) => cells.map((cell, column) => Math.max(cell.length, widest[column] ?? 0)),
+    [],
   );
 
-  return slices.map((_, index) => {
+  return rows.map((cells, index) => {
     // The name is left-aligned; sizes and percentages are right-aligned so their digits line up.
-    const text = (columns[index] ?? [])
-      .map((cell, column) =>
-        column === 0 ? cell.padEnd(widths[column] ?? 0) : cell.padStart(widths[column] ?? 0),
-      )
+    // Every row has a width for each of its columns, so the fallback never runs.
+    const text = cells
+      .map((cell, column) => {
+        /* v8 ignore next */
+        const width = widths[column] ?? 0;
+
+        return column === 0 ? cell.padEnd(width) : cell.padStart(width);
+      })
       .join("  ");
     const row = `${swatch(styleOf(slices, index), color)} `;
 

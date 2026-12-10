@@ -275,3 +275,44 @@ describe("totalsToSlices", () => {
     expect(totalsToSlices({ packages: [], shared: [] })).toEqual([]);
   });
 });
+
+describe("scanDependencyTotals with unusual packages", () => {
+  it("uses the folder name when package.json is broken or has no name", async () => {
+    await writeManifest(["broken", "unnamed"]);
+    await mkdir(path.join(project, "node_modules/broken"), { recursive: true });
+    await writeFile(path.join(project, "node_modules/broken/package.json"), "{ not json");
+    await mkdir(path.join(project, "node_modules/unnamed"), { recursive: true });
+    await writeFile(
+      path.join(project, "node_modules/unnamed/package.json"),
+      JSON.stringify({ dependencies: { dep: "1" } }),
+    );
+    await pkg("node_modules/dep", 5);
+
+    const names = (await scanDependencyTotals(project)).packages.map((item) => [
+      item.name,
+      item.dependencies.map((dep) => dep.name),
+    ]);
+
+    expect(names).toEqual([
+      ["unnamed", ["dep"]],
+      ["broken", []],
+    ]);
+  });
+
+  it("skips a dependency that is a file, not a folder", async () => {
+    await mkdir(path.join(project, "node_modules"), { recursive: true });
+    await writeFile(path.join(project, "node_modules/not-a-folder"), "");
+
+    expect(await resolvePackage(project, "not-a-folder")).toBeUndefined();
+  });
+
+  it("looks further up when a package's node_modules is a file", async () => {
+    await pkg("node_modules/a", 1);
+    await writeFile(path.join(project, "node_modules/a/node_modules"), "");
+    await pkg("node_modules/b", 1);
+
+    expect(await resolvePackage(path.join(project, "node_modules/a"), "b")).toBe(
+      path.join(project, "node_modules/b"),
+    );
+  });
+});

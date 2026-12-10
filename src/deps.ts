@@ -1,14 +1,13 @@
-import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 
 import { countOf } from "./format";
 import type { Slice } from "./pie";
 import {
-  NodeModulesNotFoundError,
   type PackageSize,
+  findNodeModules,
   folderSize,
   isMissingOrDenied,
-  readDirSafe,
   readDirectDependencies,
 } from "./scan";
 
@@ -37,7 +36,17 @@ interface PackageNode {
   name: string;
   /** Real folders of the dependencies that could be found. */
   deps: Array<string>;
+  /** The package's own size, without its nested node_modules; 0 until measured. */
+  size: number;
 }
+
+/**
+ * Looks up a package in the graph. Every folder looked up comes from the graph itself, so the
+ * fallback, which only satisfies the type checker, never runs.
+ */
+/* v8 ignore next */
+const nodeOf = (graph: ReadonlyMap<string, PackageNode>, dir: string): PackageNode =>
+  graph.get(dir) ?? { name: dir, deps: [], size: 0 };
 
 /** The fields of a package.json whose packages are installed for the package to use. */
 const DEPENDENCY_FIELDS = ["dependencies", "optionalDependencies", "peerDependencies"];
@@ -114,33 +123,7 @@ export const resolvePackage = async (
  * Adds up a package's own files: everything in its folder except its nested `node_modules`, whose
  * packages are measured as packages of their own.
  */
-export const ownSize = async (dir: string): Promise<number> => {
-  const entries = await readDirSafe(dir);
-  const sizes = await Promise.all(
-    entries.map(async (entry) => {
-      const fullPath = path.join(dir, entry.name);
-
-      if (entry.isDirectory()) {
-        return entry.name === "node_modules" ? 0 : folderSize(fullPath);
-      }
-
-      if (entry.isFile()) {
-        try {
-          return (await lstat(fullPath)).size;
-        } catch (error) {
-          if (isMissingOrDenied(error)) {
-            return 0;
-          }
-          throw error;
-        }
-      }
-
-      return 0;
-    }),
-  );
-
-  return sizes.reduce((sum, size) => sum + size, 0);
-};
+export const ownSize = (dir: string): Promise<number> => folderSize(dir, "node_modules");
 
 /**
  * Reads the dependency graph reachable from some packages, one layer at a time.
@@ -156,7 +139,7 @@ const readGraph = async (roots: ReadonlyMap<string, string>): Promise<Map<string
     const fresh = [...new Map(layer.filter(([dir]) => !graph.has(dir)))];
 
     for (const [dir, name] of fresh) {
-      graph.set(dir, { name, deps: [] });
+      graph.set(dir, { name, deps: [], size: 0 });
     }
 
     const found = await Promise.all(
@@ -169,10 +152,7 @@ const readGraph = async (roots: ReadonlyMap<string, string>): Promise<Map<string
           (entry): entry is readonly [string, string] => entry[0] !== undefined,
         );
 
-        graph.set(dir, {
-          name: manifest.name,
-          deps: deps.map(([depDir]) => depDir),
-        });
+        graph.set(dir, { name: manifest.name, deps: deps.map(([depDir]) => depDir), size: 0 });
 
         return deps;
       }),
@@ -197,14 +177,14 @@ const reachableFrom = (
   rootDirs: ReadonlySet<string>,
 ): Set<string> => {
   const seen = new Set<string>();
-  const queue = [...(graph.get(rootDir)?.deps ?? [])];
+  const queue = [...nodeOf(graph, rootDir).deps];
 
   for (let dir = queue.pop(); dir !== undefined; dir = queue.pop()) {
     if (seen.has(dir) || rootDirs.has(dir)) {
       continue;
     }
     seen.add(dir);
-    queue.push(...(graph.get(dir)?.deps ?? []));
+    queue.push(...nodeOf(graph, dir).deps);
   }
 
   return seen;
@@ -225,16 +205,7 @@ export const scanDependencyTotals = async (
   projectDir: string,
   prod = false,
 ): Promise<DependencyTotals> => {
-  try {
-    if (!(await stat(path.join(projectDir, "node_modules"))).isDirectory()) {
-      throw new NodeModulesNotFoundError(projectDir);
-    }
-  } catch (error) {
-    if (isMissingOrDenied(error)) {
-      throw new NodeModulesNotFoundError(projectDir);
-    }
-    throw error;
-  }
+  await findNodeModules(projectDir);
 
   const projectReal = await realpath(projectDir);
   const directNames = [...(await readDirectDependencies(projectDir, prod))];
@@ -258,13 +229,17 @@ export const scanDependencyTotals = async (
     }
   }
 
-  const sizes = new Map(
-    await Promise.all([...graph.keys()].map(async (dir) => [dir, await ownSize(dir)] as const)),
+  await Promise.all(
+    [...graph].map(async ([dir, node]) => {
+      node.size = await ownSize(dir);
+    }),
   );
-  const sizeOf = (dir: string): PackageSize => ({
-    name: graph.get(dir)?.name ?? path.basename(dir),
-    size: sizes.get(dir) ?? 0,
-  });
+
+  const sizeOf = (dir: string): PackageSize => {
+    const { name, size } = nodeOf(graph, dir);
+
+    return { name, size };
+  };
   const exclusive = new Map<string, Array<PackageSize>>();
   const shared: Array<SharedPackage> = [];
 
@@ -283,7 +258,7 @@ export const scanDependencyTotals = async (
 
   const packages = [...roots].map(([rootDir, rootName]): DependencyTotal => {
     const dependencies = (exclusive.get(rootName) ?? []).sort(bySize);
-    const size = dependencies.reduce((sum, dep) => sum + dep.size, sizes.get(rootDir) ?? 0);
+    const size = dependencies.reduce((sum, dep) => sum + dep.size, nodeOf(graph, rootDir).size);
 
     return { name: rootName, size, dependencies };
   });

@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   fitWidth,
   groupSlices,
-  isOther,
   renderChart,
   renderLegend,
   renderPie,
@@ -57,8 +56,7 @@ describe("groupSlices", () => {
         title: "other: the smaller slices",
       },
     ]);
-    expect(isOther(slices[2] ?? { label: "", size: 0 })).toBe(true);
-    expect(isOther(slices[0] ?? { label: "", size: 0 })).toBe(false);
+    expect(slices[0]?.other).toBeUndefined();
   });
 
   it("rejects a limit below 2", () => {
@@ -277,5 +275,35 @@ describe("fitWidth", () => {
 
     expect(fitWidth(line, 6)).toBe(line);
     expect(fitWidth(line, 4)).toBe("\u001B[7mabc…\u001B[0m");
+  });
+});
+
+describe("edge cases", () => {
+  it("cuts a line to nothing at width 0", () => {
+    expect(fitWidth("abc", 0)).toBe("");
+  });
+
+  it("shows 0% for slices of an empty chart", () => {
+    expect(renderLegend([{ label: "a", size: 0 }], { color: false })).toEqual(["## a  0 B  0.0%"]);
+  });
+
+  it("draws the heading in bold when colors are on", () => {
+    const lines = renderChart([{ label: "a", size: 1 }], {
+      ...plain,
+      color: true,
+      title: "Heading",
+      width: 80,
+    });
+
+    expect(lines.join("\n")).toContain("\u001B[1mHeading\u001B[22m");
+  });
+
+  it("puts a legend taller than the pie beside it, with nothing under the pie", () => {
+    const many = Array.from({ length: 10 }, (_, index) => ({ label: `p${index}`, size: 1 }));
+    const lines = renderChart(many, { radius: 3, color: false, width: 80 });
+
+    // A radius-3 pie is 6 rows; the legend's 10 rows continue below it, past the pie's column.
+    expect(lines).toHaveLength(10);
+    expect(lines.at(-1)).toMatch(/^ {15}\S\S p9/);
   });
 });
