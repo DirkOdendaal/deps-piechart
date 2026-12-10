@@ -303,8 +303,11 @@ describe("runInteractive", () => {
 
     await sleep(30);
 
-    // (9 + 1 row to grow) × 4 = 40 columns, the widest pie that fits.
-    expect(output.screen()).toContain("radius 12 → 9");
+    const screen = output.screen();
+
+    // At radius 12 the pie would need 52 columns and be cut off with "…"; it shrinks to fit.
+    expect(screen).toMatch(/^ *[#@]+$/m);
+    expect(screen).not.toContain("…");
 
     input.press("q");
     await done;
@@ -515,7 +518,7 @@ describe("runInteractive", () => {
     await done;
   });
 
-  it("shrinks the radius to fit a short window and says so", async () => {
+  it("shrinks the radius to fit a short window", async () => {
     const input = new FakeInput();
     const output = new FakeOutput();
 
@@ -535,9 +538,9 @@ describe("runInteractive", () => {
     await sleep(50);
     const screen = output.screen();
 
-    expect(screen).toMatch(/radius 20 → \d+ to fit$/m);
-    // The frame plus the line the cursor rests on fit in the window.
+    // The whole frame fits in the window, key hint included.
     expect(screen.split("\n").length).toBeLessThanOrEqual(20);
+    expect(screen).toContain("q quit");
 
     input.press("q");
     await done;

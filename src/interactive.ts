@@ -296,8 +296,7 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
         ` · ${formatBytes(levelTotal)}`
       : "";
     const selectedSlice = level.slices[level.selected];
-    const shrunk = shownRadius < radius ? ` · radius ${radius} → ${shownRadius} to fit` : "";
-    const hint = keyHint(selectedSlice !== undefined && canOpen(selectedSlice), nested) + shrunk;
+    const hint = keyHint(selectedSlice !== undefined && canOpen(selectedSlice), nested);
     const frame = [
       header,
       breadcrumb,
