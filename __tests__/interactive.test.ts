@@ -93,16 +93,16 @@ describe("describeSlice", () => {
 
 describe("frameUpdate", () => {
   it("draws every line of the first frame", () => {
-    expect(replay(frameUpdate([], ["a", "b"]))).toBe("a\nb\n");
+    expect(replay(frameUpdate([], ["a", "b"]))).toBe("a\nb");
   });
 
   it("rewrites only the lines that changed, without clearing them first", () => {
     const update = frameUpdate(["same", "old"], ["same", "new"]);
 
     expect(update).not.toContain("same");
-    expect(update).toContain("\rnew\u001B[K"); // text first, then clear what is left
+    expect(update).toContain("\u001B[2;1Hnew\u001B[K"); // at its row, then clear what is left
     expect(update).not.toContain("\u001B[2K"); // never blanks a whole line
-    expect(replay(frameUpdate([], ["same", "old"]) + update)).toBe("same\nnew\n");
+    expect(replay(frameUpdate([], ["same", "old"]) + update)).toBe("same\nnew");
   });
 
   it("clears leftover lines when the new frame is shorter", () => {
@@ -169,7 +169,8 @@ class FakeInput extends EventEmitter {
  * This shows what the user would actually see, which is what the redraw logic must get right.
  */
 const replay = (output: string): string => {
-  const lines: Array<string> = [""];
+  let lines: Array<string> = [""];
+  let normalScreen: Array<string> | undefined;
   let row = 0;
   let col = 0;
   // eslint-disable-next-line no-control-regex -- parsing ANSI escape codes is the point
@@ -184,14 +185,36 @@ const replay = (output: string): string => {
       row++;
       col = 0;
       lines[row] ??= "";
+    } else if (token === "\u001B[?1049h") {
+      normalScreen = lines;
+      lines = [""];
+      row = 0;
+      col = 0;
+    } else if (token === "\u001B[?1049l") {
+      lines = normalScreen ?? [""];
+      normalScreen = undefined;
+      row = Math.max(0, lines.length - 1);
+      col = lines[row]?.length ?? 0;
     } else if (token.startsWith("\u001B[")) {
       const command = token.at(-1);
-      const amount = Number(token.slice(2, -1)) || 1;
+      const args = token.slice(2, -1);
+      const amount = Number(args) || 1;
 
       if (command === "A") {
         row = Math.max(0, row - amount);
+      } else if (command === "H") {
+        const [newRow = 1, newCol = 1] = args.split(";").map((part) => Number(part) || 1);
+
+        row = newRow - 1;
+        col = newCol - 1;
+
+        for (let index = lines.length; index <= row; index++) {
+          lines[index] = "";
+        }
       } else if (command === "K") {
         lines[row] = line.slice(0, col);
+      } else if (command === "J" && args === "2") {
+        lines = lines.map(() => "");
       } else if (command === "J") {
         lines[row] = line.slice(0, col);
         lines.length = row + 1;
@@ -247,7 +270,42 @@ describe("runInteractive", () => {
     await done;
 
     expect(input.rawModes).toEqual([true, false]);
-    expect(output.written.endsWith("\u001B[?25h")).toBe(true);
+    expect(output.written).toContain("\u001B[?1049l\u001B[?25h"); // normal screen, cursor back
+
+    // The last chart stays on the normal screen, without the key hint.
+    const after = output.screen();
+
+    expect(after).toContain("> @@ ms");
+    expect(after).not.toContain("q quit");
+  });
+
+  it("redraws cleanly at the new size when the window is resized", async () => {
+    const input = new FakeInput();
+    const output = new FakeOutput();
+    const done = runInteractive({
+      slices,
+      maxSlices: 8,
+      radius: 3,
+      color: false,
+      header: "2 packages, 4.0 MB in /a/rather/long/path/to/some/project/node_modules",
+      input,
+      output,
+      frameMs: 1,
+    });
+
+    await sleep(30);
+    output.columns = 30;
+    output.emit("resize");
+    await sleep(30);
+
+    const lines = output.screen().split("\n");
+
+    expect(lines[0]).toBe("2 packages, 4.0 MB in /a/rath…"); // 29 characters and the "…"
+    expect(lines.filter((line) => line.startsWith("2 packages"))).toHaveLength(1);
+    expect(Math.max(...lines.map((line) => line.length))).toBeLessThanOrEqual(30);
+
+    input.press("q");
+    await done;
   });
 
   it("does not move past the first or last row", async () => {

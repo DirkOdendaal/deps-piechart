@@ -114,6 +114,39 @@ const ANSI_PATTERN = /\u001B\[[0-9;]*m/g;
 export const visibleWidth = (text: string): number => text.replace(ANSI_PATTERN, "").length;
 
 /**
+ * Cuts a line to fit a terminal width, ending it with "…" when anything was cut. Color codes are
+ * kept and do not count toward the width; all styles are reset after a cut.
+ * @param text - The line, which may contain ANSI color codes.
+ * @param width - The number of columns available.
+ */
+export const fitWidth = (text: string, width: number): string => {
+  if (visibleWidth(text) <= width) {
+    return text;
+  }
+
+  // eslint-disable-next-line no-control-regex -- splitting on ANSI escape codes is the point
+  const tokens = text.match(/\u001B\[[0-9;]*m|[^\u001B]/g) ?? [];
+  let result = "";
+  let shown = 0;
+  let colored = false;
+
+  for (const token of tokens) {
+    if (token.startsWith("\u001B")) {
+      result += token;
+      colored = true;
+    } else if (shown < width - 1) {
+      result += token;
+      shown++;
+    } else {
+      break;
+    }
+  }
+
+  // A full reset, since a cut can also fall inside bold or inverse text.
+  return `${result}${width > 0 ? "…" : ""}${colored ? "\u001B[0m" : ""}`;
+};
+
+/**
  * Keeps the largest slices and groups the rest into one "other" slice,
  * so the chart never has more than `maxSlices` slices. The "other" slice keeps the items it
  * groups in `children`, largest first.

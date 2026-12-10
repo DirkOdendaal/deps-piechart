@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  fitWidth,
   groupSlices,
   isOther,
   renderChart,
@@ -259,5 +260,22 @@ describe("renderChart", () => {
     expect(lines[8]).toBe("");
     expect(lines[9]).toMatch(/^## a/);
     expect(lines[10]).toMatch(/^@@ b/);
+  });
+});
+
+describe("fitWidth", () => {
+  it("leaves a line that fits alone", () => {
+    expect(fitWidth("abc", 3)).toBe("abc");
+  });
+
+  it("cuts a line that is too long and ends it with an ellipsis", () => {
+    expect(fitWidth("abcdef", 4)).toBe("abc…");
+  });
+
+  it("keeps color codes, does not count them, and resets styles after a cut", () => {
+    const line = "\u001B[7mabcdef\u001B[27m";
+
+    expect(fitWidth(line, 6)).toBe(line);
+    expect(fitWidth(line, 4)).toBe("\u001B[7mabc…\u001B[0m");
   });
 });

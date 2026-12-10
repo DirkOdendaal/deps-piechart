@@ -1,7 +1,7 @@
 import { emitKeypressEvents } from "node:readline";
 
 import { formatBytes, formatPercent } from "./format";
-import { type Slice, canOpen, groupSlices, renderChart } from "./pie";
+import { type Slice, canOpen, fitWidth, groupSlices, renderChart } from "./pie";
 
 /** Default for how far (in rows) the selected slice reaches past the pie's edge. */
 export const DEFAULT_GROW = 1;
@@ -16,6 +16,12 @@ const HIDE_CURSOR = `${ESC}?25l`;
 const SHOW_CURSOR = `${ESC}?25h`;
 const CLEAR_TO_END_OF_LINE = `${ESC}K`;
 const CLEAR_BELOW = `${ESC}J`;
+const CLEAR_SCREEN = `${ESC}2J`;
+// The alternate screen is a separate page without scrollback, as used by less and htop. Drawing
+// there at fixed rows means a resize, which makes the terminal rewrap the text on the normal
+// screen, can never leave pieces of old frames behind.
+const ENTER_ALT_SCREEN = `${ESC}?1049h`;
+const LEAVE_ALT_SCREEN = `${ESC}?1049l`;
 // Synchronized output: the terminal holds the frame back until it is complete, then shows it all
 // at once. Terminals that do not support it ignore these codes.
 const BEGIN_FRAME = `${ESC}?2026h`;
@@ -165,25 +171,30 @@ export const keyHint = (canOpen: boolean, canGoBack: boolean): string =>
     "q quit",
   ].join(" · ");
 
+/** The code that moves the cursor to the start of a screen row, counted from 0. */
+const moveToRow = (row: number): string => `${ESC}${row + 1};1H`;
+
 /**
- * Builds the terminal output that turns the previous frame into the next one.
- * Only lines that changed are rewritten, and each is written over the old text before the rest
- * of the line is cleared, so no line is ever blank on screen. That avoids flicker.
- * @param previous - The lines currently on screen; the cursor sits on the line below them.
- * @param next - The lines to show.
- * @returns The text to write, ending with the cursor on the line below the new frame.
+ * Builds the terminal output that turns the previous frame into the next one. Each line is drawn
+ * at its own row from the top of the screen. Only lines that changed are rewritten, and each is
+ * written over the old text before the rest of the line is cleared, so no line is ever blank on
+ * screen. That avoids flicker.
+ * @param previous - The lines currently on screen, from the top row down.
+ * @param next - The lines to show. Each must fit the terminal's width, or it would wrap.
+ * @returns The text to write.
  */
 export const frameUpdate = (
   previous: ReadonlyArray<string>,
   next: ReadonlyArray<string>,
 ): string => {
-  const moveUp = previous.length > 0 ? `${ESC}${previous.length}A` : "";
   const body = next
-    .map((line, index) => (line === previous[index] ? "" : `\r${line}${CLEAR_TO_END_OF_LINE}`))
-    .join("\n");
-  const clearRest = next.length < previous.length ? CLEAR_BELOW : "";
+    .map((line, row) =>
+      line === previous[row] ? "" : `${moveToRow(row)}${line}${CLEAR_TO_END_OF_LINE}`,
+    )
+    .join("");
+  const clearRest = next.length < previous.length ? `${moveToRow(next.length)}${CLEAR_BELOW}` : "";
 
-  return `${BEGIN_FRAME}${moveUp}${body}\n${clearRest}${END_FRAME}`;
+  return `${BEGIN_FRAME}${body}${clearRest}${END_FRAME}`;
 };
 
 /**
@@ -282,7 +293,7 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
     const shrunk =
       shownRadius < radius ? ` · radius ${radius} → ${shownRadius} to fit the window` : "";
     const hint = keyHint(selectedSlice !== undefined && canOpen(selectedSlice), nested) + shrunk;
-    const lines = [
+    const frame = [
       header,
       breadcrumb,
       "",
@@ -291,6 +302,11 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
       describeSlice(level.slices, level.selected, nested ? grandTotal : undefined, level.label),
       color ? `${ESC}2m${hint}${ESC}22m` : hint,
     ];
+    // Lines are cut to the window, since a wrapped line would push the rows below it down. The
+    // frame also stops at the bottom row, for windows too small even for the smallest pie.
+    const lines = frame
+      .slice(0, output.rows ?? frame.length)
+      .map((line) => fitWidth(line, output.columns ?? 80));
 
     output.write(frameUpdate(onScreen, lines));
     onScreen = lines;
@@ -309,7 +325,7 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
 
   /** Redraws everything after a resize, since the terminal may have rewrapped the old frame. */
   const redrawAll = (): void => {
-    output.write(`${ESC}${onScreen.length}A\r${CLEAR_BELOW}`);
+    output.write(CLEAR_SCREEN);
     onScreen = [];
     requestDraw();
   };
@@ -381,16 +397,19 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
 
       input.off("keypress", onKeypress);
       output.off("resize", redrawAll);
-      process.off("exit", restoreCursor);
+      process.off("exit", restoreTerminal);
       input.setRawMode?.(false);
       input.pause();
-      restoreCursor();
+      restoreTerminal();
+      // The alternate screen is gone now, so leave the last chart on the normal screen to read.
+      // The key hint is left out, since the keys no longer do anything.
+      output.write(`${onScreen.slice(0, -1).join("\n")}\n`);
       resolve();
     };
 
-    /** Shows the cursor again. */
-    const restoreCursor = (): void => {
-      output.write(SHOW_CURSOR);
+    /** Leaves the alternate screen and shows the cursor again. */
+    const restoreTerminal = (): void => {
+      output.write(`${LEAVE_ALT_SCREEN}${SHOW_CURSOR}`);
     };
 
     /** Handles one key press. */
@@ -423,9 +442,9 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
     input.on("keypress", onKeypress);
     input.resume();
     output.on("resize", redrawAll);
-    // If the process ends some other way, still give the terminal its cursor back.
-    process.on("exit", restoreCursor);
-    output.write(HIDE_CURSOR);
+    // If the process ends some other way, still give the terminal back as it was.
+    process.on("exit", restoreTerminal);
+    output.write(`${ENTER_ALT_SCREEN}${CLEAR_SCREEN}${HIDE_CURSOR}`);
     draw();
     animate();
   });
