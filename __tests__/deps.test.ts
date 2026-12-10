@@ -259,7 +259,7 @@ describe("totalsToSlices", () => {
           { label: "a (own files)", size: 20 },
           { label: "a-dep", size: 10 },
         ],
-        title: "a: own files and what only it needs",
+        title: "a: own files and dependencies used only by it",
       },
       { label: "b", size: 5 },
       {

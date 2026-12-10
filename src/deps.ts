@@ -314,7 +314,7 @@ export const totalsToSlices = (totals: DependencyTotals): Array<Slice> => {
       label: item.name,
       size: item.size,
       children,
-      title: `${item.name}: own files and what only it needs`,
+      title: `${item.name}: own files and dependencies used only by it`,
     };
   });
 

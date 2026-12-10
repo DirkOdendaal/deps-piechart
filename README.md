@@ -50,8 +50,8 @@ You can open:
 - "other", to see the smaller slices. "Other" can be opened again inside itself, so you can
   work your way down to the smallest packages.
 
-Inside an opened slice, a heading above the list names it, such as "vitest: own files and what
-only it needs", and the list shows each part's share of that slice and of everything. The
+Inside an opened slice, a heading above the list names it, such as "vitest: own files and
+dependencies used only by it", and the list shows each part's share of that slice and of everything. The
 key hint shows "enter open" only when the selected slice can be opened.
 
 Interactive mode turns itself off when the output is piped or redirected, in CI, or with
