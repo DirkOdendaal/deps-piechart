@@ -1,6 +1,7 @@
 import js from "@eslint/js";
 import json from "@eslint/json";
 import markdown from "@eslint/markdown";
+import jsdoc from "eslint-plugin-jsdoc";
 import prettierRecommended from "eslint-plugin-prettier/recommended";
 import { defineConfig, globalIgnores } from "eslint/config";
 import globals from "globals";
@@ -72,6 +73,39 @@ export default defineConfig([
         { blankLine: "always", prev: ["const", "let", "var"], next: "*" },
         { blankLine: "any", prev: ["const", "let", "var"], next: ["const", "let", "var"] },
       ],
+    },
+  },
+  {
+    // Every function and class in the source needs a doc comment, so contributors can see what
+    // it does without reading its body. Tests are left out: their describe/it names document them.
+    files: ["src/**/*.ts"],
+    extends: [jsdoc.configs["flat/recommended-typescript-error"]],
+    rules: {
+      "jsdoc/require-jsdoc": [
+        "error",
+        {
+          require: {
+            FunctionDeclaration: true,
+            ClassDeclaration: true,
+            MethodDefinition: true,
+            // Covered by the contexts below, so callbacks like `items.map((x) => ...)` are exempt.
+            ArrowFunctionExpression: false,
+            FunctionExpression: false,
+          },
+          contexts: [
+            // Named top-level arrow functions: `const name = () => ...` and `export const ...`.
+            "Program > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression",
+            "Program > ExportNamedDeclaration > VariableDeclaration > VariableDeclarator > ArrowFunctionExpression",
+          ],
+          checkConstructors: false,
+        },
+      ],
+      // The comment has to say something, not just exist.
+      "jsdoc/require-description": "error",
+      // TypeScript already states parameter and return types, so @param and @returns tags are
+      // optional. When they are written, they must match the signature and have a description.
+      "jsdoc/require-param": "off",
+      "jsdoc/require-returns": "off",
     },
   },
   {
