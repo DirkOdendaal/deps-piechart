@@ -1,5 +1,7 @@
 # deps-piechart
 
+[![npm version](https://img.shields.io/npm/v/deps-piechart)](https://www.npmjs.com/package/deps-piechart)
+
 See what's taking up space in `node_modules`, as a colored pie chart in your terminal.
 
 ![deps-piechart showing a project's dependencies as a colored pie chart, with a list of names, sizes and percentages to its right and the largest one selected](docs/screenshot.png)
