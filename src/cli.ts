@@ -3,6 +3,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import pkg from "../package.json" with { type: "json" };
+import { scanDependencyTotals } from "./deps";
 import { formatBytes, shouldUseColor } from "./format";
 import {
   DEFAULT_GROW,
@@ -11,7 +12,7 @@ import {
   runInteractive,
   shouldRunInteractive,
 } from "./interactive";
-import { MAX_SLICES, groupSlices, renderChart } from "./pie";
+import { MAX_SLICES, type Slice, groupSlices, renderChart } from "./pie";
 import { NodeModulesNotFoundError, scanProject } from "./scan";
 
 const DEFAULT_SLICES = 8;
@@ -36,7 +37,8 @@ Options:
                      (0 to radius - ${MIN_RING}, default: ${DEFAULT_HOLE})
   -g, --grow <n>     How many rows the selected slice grows outward in interactive mode
                      (${MIN_GROW}-${MAX_GROW}, default: ${DEFAULT_GROW})
-  -d, --direct       Only show packages listed in package.json
+  -d, --direct       Show only the packages listed in package.json, each with everything
+                     only it needs; what several of them need is shown as "shared"
   -s, --static       Print the chart and exit (also: --no-interactive)
       --json         Print sizes as JSON instead of a chart
       --color        Force colors on
@@ -130,16 +132,24 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
   const hole = parseIntOption(values.hole, "hole", 0, radius - MIN_RING, DEFAULT_HOLE);
   const grow = parseIntOption(values.grow, "grow", MIN_GROW, MAX_GROW, DEFAULT_GROW);
   const projectDir = path.resolve(positionals[0] ?? ".");
-  const packages = await scanProject(projectDir, { directOnly: values.direct === true });
-  const total = packages.reduce((sum, item) => sum + item.size, 0);
+  const direct = values.direct === true;
+  const totals = direct ? await scanDependencyTotals(projectDir) : undefined;
+  const packages = totals?.packages ?? (await scanProject(projectDir));
+  const sharedSize = (totals?.shared ?? []).reduce((sum, item) => sum + item.size, 0);
+  const total = packages.reduce((sum, item) => sum + item.size, sharedSize);
 
   if (values.json === true) {
-    console.log(JSON.stringify({ directory: projectDir, total, packages }, null, 2));
+    const result =
+      totals === undefined
+        ? { directory: projectDir, total, packages }
+        : { directory: projectDir, total, packages, shared: totals.shared };
+
+    console.log(JSON.stringify(result, null, 2));
 
     return 0;
   }
 
-  const scope = values.direct === true ? "direct dependencies" : "packages";
+  const scope = direct ? "direct dependencies" : "packages";
   const location = path.join(projectDir, "node_modules");
 
   if (total === 0) {
@@ -149,10 +159,19 @@ const run = async (argv: ReadonlyArray<string>): Promise<number> => {
   }
 
   const color = shouldUseColor(values.color, process.env, process.stdout.isTTY === true);
-  const slices = groupSlices(
-    packages.map((item) => ({ label: item.name, size: item.size })),
-    sliceCount,
-  );
+  const items: Array<Slice> = packages.map((item) => ({
+    label: item.name,
+    size: item.size,
+  }));
+
+  if (totals !== undefined && sharedSize > 0) {
+    items.push({
+      label: `shared (${totals.shared.length} packages)`,
+      size: sharedSize,
+    });
+  }
+
+  const slices = groupSlices(items, sliceCount);
   const header = `${packages.length} ${scope}, ${formatBytes(total)} in ${location}`;
   const interactive = shouldRunInteractive(
     values,

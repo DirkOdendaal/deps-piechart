@@ -57,7 +57,7 @@ Interactive mode turns itself off when the output is piped or redirected, in CI,
 | `-r, --radius <n>` | Pie radius in terminal rows (3–20) | 8 |
 | `-o, --hole <n>` | Donut hole radius in rows, from 0 (solid pie) to radius − 2 | 0 |
 | `-g, --grow <n>` | How many rows the selected slice grows in interactive mode (1–3) | 1 |
-| `-d, --direct` | Only show packages listed in your `package.json` | Off |
+| `-d, --direct` | Show only the packages listed in your `package.json`, each with everything only it needs (see [below](#direct-dependencies)) | Off |
 | `-s, --static` | Print the chart and exit (same as `--no-interactive`) | Off |
 | `--json` | Print the sizes as JSON instead of a chart | Off |
 | `--color`, `--no-color` | Force colors on or off | Automatic |
@@ -69,7 +69,7 @@ so.
 
 ### Examples
 
-Show only your own dependencies, as a donut with 12 slices:
+Show what each of your own dependencies costs, as a donut with 12 slices:
 
 ```sh
 npx pkg-pie --direct --slices 12 --hole 3
@@ -92,7 +92,9 @@ npx pkg-pie --json
 }
 ```
 
-Sizes in the JSON output are in bytes.
+Sizes in the JSON output are in bytes. With `--direct`, each package also lists the
+`dependencies` only it needs, and a `shared` list gives the packages several of them need,
+with `usedBy` naming which.
 
 ## How sizes are measured
 
@@ -104,10 +106,25 @@ Sizes in the JSON output are in bytes.
 - Sizes are the files' byte counts, not the space they take on disk, and use decimal units
   (1 kB = 1000 bytes), as npm does.
 
+### Direct dependencies
+
+With `--direct`, each slice is one package from your `package.json` (`dependencies`,
+`devDependencies` and `optionalDependencies`) plus everything it needs that none of your other
+direct dependencies need:
+
+- Dependencies are found the way Node finds them: a package's own nested `node_modules` first,
+  then the folders above it. `dependencies`, `optionalDependencies` and `peerDependencies` are
+  followed; packages that aren't installed are skipped.
+- A package that several of your direct dependencies need goes into one "shared" slice, so
+  nothing is counted twice and the slices add up to the total.
+- When one of your direct dependencies needs another, what that other one needs counts toward
+  it, not as shared.
+- Installed packages that none of your direct dependencies need aren't shown.
+
 Known limits:
 
 - With pnpm, only packages linked at the top of `node_modules` are shown, so packages that
-  are only indirect dependencies don't appear.
+  are only indirect dependencies don't appear. Use `--direct` to count them too.
 - A file shared between packages through a hard link (pnpm does this) counts once for every
   package that contains it.
 

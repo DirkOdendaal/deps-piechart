@@ -9,11 +9,6 @@ export interface PackageSize {
   size: number;
 }
 
-export interface ScanOptions {
-  /** Only include packages listed in the project's own package.json. */
-  directOnly?: boolean;
-}
-
 /** Thrown when the project folder has no node_modules folder to scan. */
 export class NodeModulesNotFoundError extends Error {
   constructor(readonly directory: string) {
@@ -26,14 +21,14 @@ export class NodeModulesNotFoundError extends Error {
  * Whether a file system error means the path is gone or not readable. The scan skips those
  * paths, since files can disappear mid-scan and some folders may be locked.
  */
-const isMissingOrDenied = (error: unknown): boolean => {
+export const isMissingOrDenied = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException).code;
 
   return code === "ENOENT" || code === "EACCES" || code === "EPERM";
 };
 
 /** Lists a folder's entries, or returns an empty list when it is missing or not readable. */
-const readDirSafe = async (dir: string): Promise<Array<Dirent>> => {
+export const readDirSafe = async (dir: string): Promise<Array<Dirent>> => {
   try {
     return await readdir(dir, { withFileTypes: true });
   } catch (error) {
@@ -161,10 +156,7 @@ export const readDirectDependencies = async (projectDir: string): Promise<Set<st
 };
 
 /** Measures every package in a project's node_modules, largest first. */
-export const scanProject = async (
-  projectDir: string,
-  options: ScanOptions = {},
-): Promise<Array<PackageSize>> => {
+export const scanProject = async (projectDir: string): Promise<Array<PackageSize>> => {
   const nodeModules = path.join(projectDir, "node_modules");
 
   try {
@@ -178,16 +170,12 @@ export const scanProject = async (
     throw error;
   }
 
-  let packages = await listPackages(nodeModules);
-
-  if (options.directOnly === true) {
-    const direct = await readDirectDependencies(projectDir);
-
-    packages = packages.filter((pkg) => direct.has(pkg.name));
-  }
-
+  const packages = await listPackages(nodeModules);
   const sized = await Promise.all(
-    packages.map(async (pkg) => ({ name: pkg.name, size: await folderSize(pkg.dir) })),
+    packages.map(async (pkg) => ({
+      name: pkg.name,
+      size: await folderSize(pkg.dir),
+    })),
   );
 
   return sized.sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));

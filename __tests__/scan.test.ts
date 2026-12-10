@@ -4,7 +4,12 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { NodeModulesNotFoundError, folderSize, scanProject } from "../src/scan";
+import {
+  NodeModulesNotFoundError,
+  folderSize,
+  readDirectDependencies,
+  scanProject,
+} from "../src/scan";
 
 let project: string;
 
@@ -81,24 +86,27 @@ describe("scanProject", () => {
     expect(await scanProject(project)).toEqual([{ name: "linked", size: 40 }]);
   });
 
-  it("only includes direct dependencies when asked", async () => {
-    await file("node_modules/dep/index.js", 10);
-    await file("node_modules/@scope/dev/index.js", 20);
-    await file("node_modules/transitive/index.js", 30);
+  it("fails with a clear error when there is no node_modules", async () => {
+    await expect(scanProject(project)).rejects.toBeInstanceOf(NodeModulesNotFoundError);
+  });
+});
+
+describe("readDirectDependencies", () => {
+  it("reads dependencies, devDependencies and optionalDependencies", async () => {
     await writeFile(
       path.join(project, "package.json"),
       JSON.stringify({
         dependencies: { dep: "1.0.0" },
         devDependencies: { "@scope/dev": "1.0.0" },
+        optionalDependencies: { optional: "1.0.0" },
+        peerDependencies: { peer: "1.0.0" },
       }),
     );
 
-    const names = (await scanProject(project, { directOnly: true })).map((pkg) => pkg.name);
-
-    expect(names).toEqual(["@scope/dev", "dep"]);
-  });
-
-  it("fails with a clear error when there is no node_modules", async () => {
-    await expect(scanProject(project)).rejects.toBeInstanceOf(NodeModulesNotFoundError);
+    expect([...(await readDirectDependencies(project))].sort()).toEqual([
+      "@scope/dev",
+      "dep",
+      "optional",
+    ]);
   });
 });

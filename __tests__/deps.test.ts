@@ -1,0 +1,218 @@
+import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { ownSize, resolvePackage, scanDependencyTotals } from "../src/deps";
+import { NodeModulesNotFoundError } from "../src/scan";
+
+let project: string;
+
+/** Own sizes of the packages made by `pkg`, by folder relative to the project. */
+const sizes = new Map<string, number>();
+
+/**
+ * Creates a package: a package.json naming its dependencies, and an index.js of `bytes` bytes.
+ * @param relativeDir - The package folder, relative to the project.
+ * @param bytes - The size of index.js.
+ * @param dependencies - The names of the packages it depends on.
+ * @returns The package's own size: index.js plus package.json.
+ */
+const pkg = async (
+  relativeDir: string,
+  bytes: number,
+  dependencies: Array<string> = [],
+): Promise<number> => {
+  const dir = path.join(project, relativeDir);
+  const name = relativeDir.split("node_modules/").at(-1) ?? relativeDir;
+  const manifest = JSON.stringify({
+    name,
+    dependencies: Object.fromEntries(dependencies.map((dep) => [dep, "1.0.0"])),
+  });
+
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, "package.json"), manifest);
+  await writeFile(path.join(dir, "index.js"), "x".repeat(bytes));
+
+  const size = bytes + Buffer.byteLength(manifest);
+
+  sizes.set(relativeDir, size);
+
+  return size;
+};
+
+/** Writes the project's own package.json with the given direct dependencies. */
+const writeManifest = async (dependencies: Array<string>): Promise<void> => {
+  await writeFile(
+    path.join(project, "package.json"),
+    JSON.stringify({ dependencies: Object.fromEntries(dependencies.map((dep) => [dep, "1.0.0"])) }),
+  );
+};
+
+/** The own size of a package made by `pkg`. */
+const size = (relativeDir: string): number => sizes.get(relativeDir) ?? Number.NaN;
+
+beforeEach(async () => {
+  // The real path, since resolvePackage returns real paths (tmpdir can be a short 8.3 path).
+  project = await realpath(await mkdtemp(path.join(tmpdir(), "pkg-pie-deps-")));
+  sizes.clear();
+});
+
+afterEach(async () => {
+  await rm(project, { recursive: true, force: true });
+});
+
+describe("ownSize", () => {
+  it("leaves out the package's nested node_modules", async () => {
+    await pkg("node_modules/a", 10);
+    await pkg("node_modules/a/node_modules/b", 1000);
+    await mkdir(path.join(project, "node_modules/a/lib"));
+    await writeFile(path.join(project, "node_modules/a/lib/x.js"), "x".repeat(5));
+
+    expect(await ownSize(path.join(project, "node_modules/a"))).toBe(size("node_modules/a") + 5);
+  });
+});
+
+describe("resolvePackage", () => {
+  it("prefers a nested copy, then looks in the folders above", async () => {
+    await pkg("node_modules/a", 1);
+    await pkg("node_modules/a/node_modules/b", 1);
+    await pkg("node_modules/b", 1);
+    await pkg("node_modules/c", 1);
+
+    const a = path.join(project, "node_modules/a");
+
+    expect(await resolvePackage(a, "b")).toBe(path.join(a, "node_modules/b"));
+    expect(await resolvePackage(a, "c")).toBe(path.join(project, "node_modules/c"));
+    expect(await resolvePackage(a, "missing")).toBeUndefined();
+  });
+});
+
+describe("scanDependencyTotals", () => {
+  it("adds the packages only one dependency needs to that dependency", async () => {
+    await writeManifest(["a", "b"]);
+    await pkg("node_modules/a", 100, ["a-dep"]);
+    await pkg("node_modules/a-dep", 50, ["a-dep-dep"]);
+    await pkg("node_modules/a-dep-dep", 20);
+    await pkg("node_modules/b", 10);
+
+    const result = await scanDependencyTotals(project);
+
+    expect(result.shared).toEqual([]);
+    expect(result.packages).toEqual([
+      {
+        name: "a",
+        size: size("node_modules/a") + size("node_modules/a-dep") + size("node_modules/a-dep-dep"),
+        dependencies: [
+          { name: "a-dep", size: size("node_modules/a-dep") },
+          { name: "a-dep-dep", size: size("node_modules/a-dep-dep") },
+        ],
+      },
+      { name: "b", size: size("node_modules/b"), dependencies: [] },
+    ]);
+  });
+
+  it("lists packages that several dependencies need as shared", async () => {
+    await writeManifest(["a", "b"]);
+    await pkg("node_modules/a", 10, ["common"]);
+    await pkg("node_modules/b", 10, ["common"]);
+    await pkg("node_modules/common", 500, ["common-dep"]);
+    await pkg("node_modules/common-dep", 5);
+
+    const result = await scanDependencyTotals(project);
+
+    expect(result.packages.map((p) => [p.name, p.size])).toEqual([
+      ["a", size("node_modules/a")],
+      ["b", size("node_modules/b")],
+    ]);
+    expect(result.shared).toEqual([
+      { name: "common", size: size("node_modules/common"), usedBy: ["a", "b"] },
+      { name: "common-dep", size: size("node_modules/common-dep"), usedBy: ["a", "b"] },
+    ]);
+  });
+
+  it("counts what a direct dependency needs toward it, even when another one uses it", async () => {
+    await writeManifest(["app", "lib"]);
+    await pkg("node_modules/app", 10, ["lib"]);
+    await pkg("node_modules/lib", 10, ["lib-dep"]);
+    await pkg("node_modules/lib-dep", 30);
+
+    const result = await scanDependencyTotals(project);
+
+    expect(result.shared).toEqual([]);
+    expect(result.packages.find((p) => p.name === "lib")?.size).toBe(
+      size("node_modules/lib") + size("node_modules/lib-dep"),
+    );
+    expect(result.packages.find((p) => p.name === "app")?.size).toBe(size("node_modules/app"));
+  });
+
+  it("counts each copy of a nested package once, toward the package that has it", async () => {
+    await writeManifest(["a", "b"]);
+    await pkg("node_modules/a", 10, ["x"]);
+    await pkg("node_modules/a/node_modules/x", 200);
+    await pkg("node_modules/b", 10, ["x"]);
+    await pkg("node_modules/x", 100);
+
+    const result = await scanDependencyTotals(project);
+
+    expect(result.shared).toEqual([]);
+    expect(result.packages).toEqual([
+      {
+        name: "a",
+        size: size("node_modules/a") + size("node_modules/a/node_modules/x"),
+        dependencies: [{ name: "x", size: size("node_modules/a/node_modules/x") }],
+      },
+      {
+        name: "b",
+        size: size("node_modules/b") + size("node_modules/x"),
+        dependencies: [{ name: "x", size: size("node_modules/x") }],
+      },
+    ]);
+  });
+
+  it("handles dependency cycles and skips packages that are not installed", async () => {
+    await writeManifest(["a", "not-installed"]);
+    await pkg("node_modules/a", 10, ["b", "missing"]);
+    await pkg("node_modules/b", 10, ["a"]);
+
+    const result = await scanDependencyTotals(project);
+
+    expect(result.packages).toEqual([
+      {
+        name: "a",
+        size: size("node_modules/a") + size("node_modules/b"),
+        dependencies: [{ name: "b", size: size("node_modules/b") }],
+      },
+    ]);
+  });
+
+  it("follows pnpm's linked layout", async () => {
+    await writeManifest(["a"]);
+    await pkg("node_modules/.pnpm/a@1.0.0/node_modules/a", 10, ["b"]);
+    await pkg("node_modules/.pnpm/b@1.0.0/node_modules/b", 40);
+    await symlink(
+      path.join(project, "node_modules/.pnpm/b@1.0.0/node_modules/b"),
+      path.join(project, "node_modules/.pnpm/a@1.0.0/node_modules/b"),
+      "junction",
+    );
+    await symlink(
+      path.join(project, "node_modules/.pnpm/a@1.0.0/node_modules/a"),
+      path.join(project, "node_modules/a"),
+      "junction",
+    );
+
+    const [a] = (await scanDependencyTotals(project)).packages;
+
+    expect(a?.size).toBe(
+      size("node_modules/.pnpm/a@1.0.0/node_modules/a") +
+        size("node_modules/.pnpm/b@1.0.0/node_modules/b"),
+    );
+  });
+
+  it("fails with a clear error when there is no node_modules", async () => {
+    await writeManifest([]);
+
+    await expect(scanDependencyTotals(project)).rejects.toBeInstanceOf(NodeModulesNotFoundError);
+  });
+});
