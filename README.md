@@ -2,7 +2,7 @@
 
 See what's taking up space in `node_modules`, as a colored pie chart in your terminal.
 
-![pkg-pie showing the twelve largest packages in a project as a colored pie chart, with a list of names, sizes and percentages](docs/screenshot.png)
+![pkg-pie showing a project's dependencies as a colored pie chart, with a list of names, sizes and percentages to its right and the largest one selected](docs/screenshot.png)
 
 pkg-pie shows what each dependency in your `package.json` really costs: its own files plus
 everything it pulls in that nothing else needs. What several dependencies share gets a slice of
