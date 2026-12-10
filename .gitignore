@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build and test output
+dist/
+coverage/
+*.tgz
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.*
+
+# WebStorm: personal and machine-specific files (shared project settings stay tracked)
+.idea/workspace.xml
+.idea/tasks.xml
+.idea/usage.statistics.xml
+.idea/dictionaries/
+.idea/shelf/
+.idea/httpRequests/
+.idea/dataSources/
+.idea/dataSources.local.xml
+.idea/copilot*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude Code: personal settings (shared skills in .claude/skills stay tracked)
+.claude/settings.local.json
