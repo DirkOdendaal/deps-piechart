@@ -141,25 +141,54 @@ export const fitWidth = (text: string, width: number): string => {
   return `${result}${width > 0 ? "…" : ""}${colored ? "\u001B[0m" : ""}`;
 };
 
+/** How many pixels a slice needs along the pie's edge to be sure to show up on it. */
+const MIN_EDGE_PIXELS = 2;
+
+/**
+ * The smallest share of the pie that is sure to be drawn: `MIN_EDGE_PIXELS` along the edge.
+ * Pixels are sampled at their centers, so a thinner slice can fall between them and vanish.
+ * With colors a pixel is half a cell, half a unit each way, so the edge is 4π × radius pixels
+ * long. Without colors a pixel is a whole cell, a full unit tall, so where the edge runs up and
+ * down (at 3 and 9 o'clock) it is only 2π × radius pixels long.
+ */
+export const minVisibleShare = (radius: number, color: boolean): number =>
+  MIN_EDGE_PIXELS / ((color ? 4 : 2) * Math.PI * radius);
+
 /**
  * Keeps the largest slices and groups the rest into one "other" slice,
  * so the chart never has more than `maxSlices` slices. The "other" slice keeps the items it
  * groups in `children`, largest first.
+ *
+ * Given the chart's size, slices too small to be drawn (see `minVisibleShare`) go into "other"
+ * too. A single such slice is kept as it is, rather than becoming an "other" of one; `renderPie`
+ * draws it a little wider so it still shows. The largest slice is always kept.
  */
-export const groupSlices = (items: ReadonlyArray<Slice>, maxSlices: number): Array<Slice> => {
+export const groupSlices = (
+  items: ReadonlyArray<Slice>,
+  maxSlices: number,
+  chart?: Pick<ChartOptions, "radius" | "color">,
+): Array<Slice> => {
   if (maxSlices < 2) {
     throw new RangeError(`maxSlices must be at least 2, got ${maxSlices}`);
   }
 
   const sorted = [...items].sort((a, b) => b.size - a.size);
+  const fits = sorted.length <= maxSlices;
+  const kept = fits ? sorted : sorted.slice(0, maxSlices - 1);
+  const total = sorted.reduce((sum, slice) => sum + slice.size, 0);
+  const minSize = chart === undefined ? 0 : minVisibleShare(chart.radius, chart.color) * total;
+  // Kept slices are largest first, so the ones too small to draw are at the end.
+  const firstTooSmall = kept.findIndex((slice, index) => index > 0 && slice.size < minSize);
+  const tooSmall = firstTooSmall === -1 ? 0 : kept.length - firstTooSmall;
 
-  if (sorted.length <= maxSlices) {
+  if (fits && tooSmall < 2) {
     return sorted;
   }
 
-  const kept = sorted.slice(0, maxSlices - 1);
-  const rest = sorted.slice(maxSlices - 1);
+  const rest = sorted.slice(kept.length - tooSmall);
   const restSize = rest.reduce((sum, slice) => sum + slice.size, 0);
+
+  kept.length -= tooSmall;
 
   return [
     ...kept,
@@ -195,10 +224,13 @@ export const renderPie = (slices: ReadonlyArray<Slice>, options: ChartOptions): 
   const ends: Array<number> = [];
   let running = 0;
 
-  for (const slice of slices) {
-    running += slice.size;
-    ends.push(running / total);
+  for (const share of drawnShares(slices, minVisibleShare(radius, color))) {
+    running += share;
+    ends.push(running);
   }
+
+  // Rounding can leave the last end a hair under 1; it must reach all the way round.
+  ends[ends.length - 1] = 1;
 
   const sliceAt = (x: number, y: number): number => {
     // atan2(x, y) is 0 at 12 o'clock and grows clockwise.
@@ -253,6 +285,46 @@ export const renderPie = (slices: ReadonlyArray<Slice>, options: ChartOptions): 
   }
 
   return rows;
+};
+
+/**
+ * The share of the pie each slice is drawn with: its real share, except that a slice smaller
+ * than `minShare` is drawn at `minShare` so it still shows. The space comes from the other
+ * slices, which all shrink by the same factor, so they stay in proportion to each other.
+ * When there is no room for every slice to get `minShare`, or every slice is empty, every slice
+ * is drawn the same size.
+ */
+export const drawnShares = (slices: ReadonlyArray<Slice>, minShare: number): Array<number> => {
+  const sizes = slices.map((slice) => slice.size);
+
+  if (!sizes.some((size) => size > 0)) {
+    return sizes.map(() => 1 / sizes.length);
+  }
+
+  const floor = Math.min(minShare, 1 / sizes.length);
+  const raised = new Set<number>();
+  let scale: number;
+
+  // Raising a slice shrinks the rest, which can push another one under the floor; repeat until
+  // none does. The largest slice is never raised while `floor` is at most 1 / count, so this
+  // ends, and what is left to share out (`rest`) never drops to 0.
+  for (;;) {
+    const rest = sizes.reduce((sum, size, index) => (raised.has(index) ? sum : sum + size), 0);
+
+    scale = (1 - raised.size * floor) / rest;
+
+    const under = sizes.flatMap((size, index) =>
+      !raised.has(index) && size * scale < floor ? [index] : [],
+    );
+
+    if (under.length === 0) {
+      break;
+    }
+
+    under.forEach((index) => raised.add(index));
+  }
+
+  return sizes.map((size, index) => (raised.has(index) ? floor : size * scale));
 };
 
 /** One terminal cell: a character, with optional text and background palette colors. */

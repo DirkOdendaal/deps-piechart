@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  drawnShares,
   fitWidth,
   groupSlices,
+  minVisibleShare,
   renderChart,
   renderLegend,
   renderPie,
@@ -61,6 +63,217 @@ describe("groupSlices", () => {
 
   it("rejects a limit below 2", () => {
     expect(() => groupSlices([], 1)).toThrow(RangeError);
+  });
+});
+
+describe("slices too small to draw (issue #1)", () => {
+  // The parts of "next" from the issue's screenshot: fewer than --slices, so none were grouped,
+  // and the smallest ones got no cells on the pie at all.
+  const nextParts = [
+    { label: "next (own files)", size: 192_000_000 },
+    { label: "@next/swc-win32-x64-msvc", size: 110_000_000 },
+    { label: "@img/sharp-win32-x64", size: 19_800_000 },
+    { label: "styled-jsx", size: 1_000_000 },
+    { label: "sharp", size: 962_000 },
+    { label: "postcss", size: 216_000 },
+    { label: "@img/colour", size: 73_300 },
+    { label: "@next/env", size: 11_900 },
+  ];
+  const radius = 20;
+
+  it("draws every slice in the legend on the pie, without colors", () => {
+    const slices = groupSlices(nextParts, 12, { radius, color: false });
+    const pie = renderPie(slices, { radius, color: false }).join("\n");
+    // Without colors, each legend row starts with two of its slice's fill characters.
+    const fills = renderLegend(slices, { color: false }).map((row) => row[0]);
+
+    for (const fill of fills) {
+      expect(pie).toContain(fill);
+    }
+  });
+
+  it("draws every slice in the legend on the pie, with colors", () => {
+    const slices = groupSlices(nextParts, 12, { radius, color: true });
+    const pie = renderPie(slices, { radius, color: true }).join("\n");
+    // eslint-disable-next-line no-control-regex -- matching ANSI escape codes is the point
+    const drawn = new Set(Array.from(pie.matchAll(/\u001B\[[34]8;5;(\d+)m/g), (match) => match[1]));
+    // With colors, each legend row starts with its slice's color code.
+    const colors = renderLegend(slices, { color: true }).map(
+      // eslint-disable-next-line no-control-regex -- matching ANSI escape codes is the point
+      (row) => /^\u001B\[38;5;(\d+)m/.exec(row)?.[1],
+    );
+
+    for (const color of colors) {
+      expect(drawn).toContain(color);
+    }
+  });
+
+  it("groups the slices too small to draw into 'other'", () => {
+    const slices = groupSlices(nextParts, 12, { radius, color: true });
+
+    expect(slices.map((slice) => slice.label)).toEqual([
+      "next (own files)",
+      "@next/swc-win32-x64-msvc",
+      "@img/sharp-win32-x64",
+      "other (5 packages)",
+    ]);
+    expect(slices[3]?.children?.map((slice) => slice.label)).toEqual([
+      "styled-jsx",
+      "sharp",
+      "postcss",
+      "@img/colour",
+      "@next/env",
+    ]);
+  });
+});
+
+describe("minVisibleShare", () => {
+  it("is smaller for a bigger pie, and with colors, which have twice the pixels", () => {
+    expect(minVisibleShare(20, true)).toBeLessThan(minVisibleShare(8, true));
+    expect(minVisibleShare(8, true)).toBeCloseTo(minVisibleShare(8, false) / 2);
+  });
+
+  it.each([true, false])("is always enough to show a slice (colors: %s)", (color) => {
+    for (let radius = 3; radius <= 20; radius++) {
+      const share = minVisibleShare(radius, color);
+
+      // The thin slice comes after a big one, so it lands at every angle round the pie.
+      for (let start = 0; start < 1 - share; start += 0.01) {
+        const slices = [
+          { label: "before", size: start },
+          { label: "thin", size: share },
+          { label: "after", size: 1 - start - share },
+        ];
+        const pie = renderPie(slices, { radius, color }).join("\n");
+
+        // The thin slice is the second one: "@" without colors, palette color 208 with them.
+        expect(pie, `radius ${radius}, starting at ${start}`).toContain(color ? ";208m" : "@");
+      }
+    }
+  });
+});
+
+describe("groupSlices by size", () => {
+  const chart = { radius: 10, color: true }; // Smallest share that shows: about 1.6%.
+
+  it("keeps a single slice that is too small, rather than making an 'other' of one", () => {
+    const slices = groupSlices(
+      [
+        { label: "a", size: 90 },
+        { label: "b", size: 9.5 },
+        { label: "c", size: 0.5 },
+      ],
+      12,
+      chart,
+    );
+
+    expect(slices.map((slice) => slice.label)).toEqual(["a", "b", "c"]);
+  });
+
+  it("adds slices that are too small to an 'other' made for the slice limit", () => {
+    const slices = groupSlices(
+      [
+        { label: "a", size: 50 },
+        { label: "b", size: 47 },
+        { label: "c", size: 1 },
+        { label: "d", size: 1 },
+        { label: "e", size: 1 },
+      ],
+      4,
+      chart,
+    );
+
+    expect(slices.map((slice) => slice.label)).toEqual(["a", "b", "other (3 packages)"]);
+    expect(slices[2]?.size).toBe(3);
+  });
+
+  it("always keeps the largest slice, even when every slice is too small", () => {
+    const items = Array.from({ length: 12 }, (_, index) => ({ label: `${index}`, size: 1 }));
+    const slices = groupSlices(items, 12, { radius: 3, color: false });
+
+    expect(slices.map((slice) => slice.label)).toEqual(["0", "other (11 packages)"]);
+  });
+
+  it("groups nothing by size without the chart's size", () => {
+    const items = [
+      { label: "a", size: 1000 },
+      { label: "b", size: 1 },
+      { label: "c", size: 1 },
+    ];
+
+    expect(groupSlices(items, 12)).toHaveLength(3);
+  });
+});
+
+describe("drawnShares", () => {
+  const sum = (shares: ReadonlyArray<number>): number => shares.reduce((a, b) => a + b, 0);
+
+  it("draws slices at their real share when all are big enough", () => {
+    const shares = drawnShares(
+      [
+        { label: "a", size: 3 },
+        { label: "b", size: 1 },
+      ],
+      0.1,
+    );
+
+    expect(shares).toEqual([0.75, 0.25]);
+  });
+
+  it("widens a small slice and keeps the others in proportion to each other", () => {
+    const shares = drawnShares(
+      [
+        { label: "a", size: 600 },
+        { label: "b", size: 399 },
+        { label: "tiny", size: 1 },
+      ],
+      0.05,
+    );
+
+    expect(shares[2]).toBe(0.05);
+    expect((shares[0] ?? 0) / (shares[1] ?? 1)).toBeCloseTo(600 / 399);
+    expect(sum(shares)).toBeCloseTo(1);
+  });
+
+  it("widens a slice that only falls short once another has been widened", () => {
+    // Widening "tiny" to 10% shrinks "small" from 10.5% to about 9.5%, so it is widened too.
+    const shares = drawnShares(
+      [
+        { label: "big", size: 895 },
+        { label: "small", size: 105 },
+        { label: "tiny", size: 0 },
+      ],
+      0.1,
+    );
+
+    expect(shares.slice(1)).toEqual([0.1, 0.1]);
+    expect(shares[0]).toBeCloseTo(0.8);
+  });
+
+  it("draws every slice the same size when there is no room to widen them all", () => {
+    const shares = drawnShares(
+      [
+        { label: "a", size: 10 },
+        { label: "b", size: 1 },
+        { label: "c", size: 1 },
+      ],
+      0.5,
+    );
+
+    expect(shares[0]).toBeCloseTo(1 / 3);
+    expect(sum(shares)).toBeCloseTo(1);
+  });
+
+  it("draws empty slices the same size", () => {
+    const shares = drawnShares(
+      [
+        { label: "a", size: 0 },
+        { label: "b", size: 0 },
+      ],
+      0.1,
+    );
+
+    expect(shares).toEqual([0.5, 0.5]);
   });
 });
 

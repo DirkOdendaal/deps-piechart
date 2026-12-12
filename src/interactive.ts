@@ -373,7 +373,9 @@ export const runInteractive = (options: InteractiveOptions): Promise<void> => {
       return;
     }
 
-    stack.push(newLevel(groupSlices(slice.children, maxSlices), slice));
+    // Grouped for the radius asked for. If the pie is shrunk to fit the terminal, slices that
+    // become too small to draw are drawn a little wider instead (see `renderPie`).
+    stack.push(newLevel(groupSlices(slice.children, maxSlices, { radius, color }), slice));
     requestDraw();
     animate();
   };

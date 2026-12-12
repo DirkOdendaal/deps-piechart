@@ -191,7 +191,7 @@ export const run = async (argv: ReadonlyArray<string>, io: Io): Promise<number> 
       ? packages.map((item) => ({ label: item.name, size: item.size }))
       : totalsToSlices(totals);
 
-  const slices = groupSlices(items, sliceCount);
+  const slices = groupSlices(items, sliceCount, { radius, color });
   const fallback = hasManifest ? "" : " (no package.json, so every folder is shown)";
   const header = `${countOf(packages.length, noun, nouns)}, ${formatBytes(total)} in ${location}${fallback}`;
   const interactive = shouldRunInteractive(
