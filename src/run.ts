@@ -32,7 +32,7 @@ Arguments:
   directory          Project folder that contains node_modules (default: current folder)
 
 Options:
-  -n, --slices <n>   Number of slices, including "other" (2-${MAX_SLICES}, default: ${DEFAULT_SLICES})
+  -n, --slices <n>   Most slices to show, including "other" (2-${MAX_SLICES}, default: ${DEFAULT_SLICES})
   -r, --radius <n>   Pie radius in rows (3-20, default: ${DEFAULT_RADIUS})
   -o, --hole <n>     Donut hole radius in rows, 0 for a solid pie
                      (0 to radius - ${MIN_RING}, default: ${DEFAULT_HOLE})

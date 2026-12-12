@@ -52,6 +52,10 @@ You can open:
 - "other", to see the smaller slices. "Other" can be opened again inside itself, so you can
   work your way down to the smallest packages.
 
+Slices too thin to draw at the chart's size also go into "other", even when there are fewer
+than `--slices`. "Other" is always drawn wide enough to see and select, so it can look a little
+bigger than its share; the list shows its real size.
+
 Inside an opened slice, a heading above the list names it, such as "vitest: own files and
 dependencies used only by it", and the list shows each part's share of that slice and of everything. The
 key hint shows "enter open" only when the selected slice can be opened.
@@ -64,7 +68,7 @@ Interactive mode turns itself off when the output is piped or redirected, in CI,
 | Option | Description | Default |
 | --- | --- | --- |
 | `[directory]` | Project folder that contains `node_modules` | Current folder |
-| `-n, --slices <n>` | Number of slices, including "other" (2–12) | 8 |
+| `-n, --slices <n>` | Most slices to show, including "other" (2–12) | 8 |
 | `-r, --radius <n>` | Pie radius in terminal rows (3–20) | 8 |
 | `-o, --hole <n>` | Donut hole radius in rows, from 0 (solid pie) to radius − 2 | 0 |
 | `-g, --grow <n>` | How many rows the selected slice grows in interactive mode (1–3) | 1 |
