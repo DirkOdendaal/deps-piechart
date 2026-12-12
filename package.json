@@ -1,7 +1,7 @@
 {
   "name": "deps-piechart",
   "version": "1.1.2",
-  "description": "Show the disk size of each installed package as a colored ASCII pie chart in your terminal.",
+  "description": "See what each dependency really adds to node_modules, as a colored pie chart in your terminal.",
   "bin": {
     "deps-piechart": "dist/cli.js"
   },
