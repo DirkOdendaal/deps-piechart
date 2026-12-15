@@ -2,7 +2,7 @@
 <project version="4">
   <component name="ProjectModuleManager">
     <modules>
-      <module fileurl="file://$PROJECT_DIR$/.idea/pkg-pie.iml" filepath="$PROJECT_DIR$/.idea/pkg-pie.iml" />
+      <module fileurl="file://$PROJECT_DIR$/.idea/deps-piechart.iml" filepath="$PROJECT_DIR$/.idea/deps-piechart.iml" />
     </modules>
   </component>
 </project>
