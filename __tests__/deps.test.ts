@@ -1,16 +1,10 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import {
-  ownSize,
-  packageSlices,
-  resolvePackage,
-  scanDependencyTotals,
-  totalsToSlices,
-} from "../src/deps";
+import { packageSlices, resolvePackage, scanDependencyTotals, totalsToSlices } from "../src/deps";
 import { NodeModulesNotFoundError } from "../src/scan";
 
 let project: string;
@@ -70,17 +64,6 @@ beforeEach(async () => {
 
 afterEach(async () => {
   await rm(project, { recursive: true, force: true });
-});
-
-describe("ownSize", () => {
-  it("leaves out the package's nested node_modules", async () => {
-    await pkg("node_modules/a", 10);
-    await pkg("node_modules/a/node_modules/b", 1000);
-    await mkdir(path.join(project, "node_modules/a/lib"));
-    await writeFile(path.join(project, "node_modules/a/lib/x.js"), "x".repeat(5));
-
-    expect(await ownSize(path.join(project, "node_modules/a"))).toBe(size("node_modules/a") + 5);
-  });
 });
 
 describe("resolvePackage", () => {
@@ -178,6 +161,32 @@ describe("scanDependencyTotals", () => {
         dependencies: [{ name: "x", size: size("node_modules/x") }],
       },
     ]);
+  });
+
+  it("splits a copy's hard-linked files between the copies, as pnpm links them", async () => {
+    await writeManifest(["a", "b"]);
+    await pkg("node_modules/a", 10, ["x"]);
+    await pkg("node_modules/b", 10, ["x"]);
+    await pkg("node_modules/a/node_modules/x", 201);
+    await mkdir(path.join(project, "node_modules/b/node_modules/x"), { recursive: true });
+    for (const name of ["package.json", "index.js"]) {
+      await link(
+        path.join(project, "node_modules/a/node_modules/x", name),
+        path.join(project, "node_modules/b/node_modules/x", name),
+      );
+    }
+
+    const xSize = size("node_modules/a/node_modules/x");
+    const result = await scanDependencyTotals(project);
+
+    expect(result.packages.map((item) => item.dependencies)).toEqual([
+      // Split evenly, with the odd byte going to the copy found first.
+      [{ name: "x", size: Math.ceil(xSize / 2) }],
+      [{ name: "x", size: Math.floor(xSize / 2) }],
+    ]);
+    expect(result.packages.reduce((sum, item) => sum + item.size, 0)).toBe(
+      size("node_modules/a") + size("node_modules/b") + xSize,
+    );
   });
 
   it("handles dependency cycles and skips packages that are not installed", async () => {

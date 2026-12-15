@@ -41,40 +41,138 @@ export const readDirSafe = async (dir: string): Promise<Array<Dirent>> => {
   }
 };
 
+/** A file found while measuring a folder. */
+interface FoundFile {
+  size: number;
+  /**
+   * The file's device and inode, set when it has more than one hard link, since only then can it
+   * show up in more than one folder.
+   */
+  id?: string;
+}
+
 /**
- * Adds up the size of every file under a folder.
+ * Lists every file under a folder with its size.
  * Symlinks inside the folder are not followed: they point at files that are counted where they live
  * (e.g. node_modules/.bin links), and following them could loop forever.
- * @param dir - The folder to measure.
+ * @param dir - The folder to list.
  * @param skip - The name of a folder directly inside `dir` to leave out, such as "node_modules".
  */
-export const folderSize = async (dir: string, skip?: string): Promise<number> => {
+const listFiles = async (dir: string, skip?: string): Promise<Array<FoundFile>> => {
   const entries = await readDirSafe(dir);
-  const sizes = await Promise.all(
-    entries.map(async (entry) => {
+  const groups = await Promise.all(
+    entries.map(async (entry): Promise<Array<FoundFile>> => {
       const fullPath = path.join(dir, entry.name);
 
       if (entry.isDirectory()) {
-        return entry.name === skip ? 0 : folderSize(fullPath);
+        return entry.name === skip ? [] : listFiles(fullPath);
       }
 
       if (entry.isFile()) {
         try {
-          return (await lstat(fullPath)).size;
+          // Bigint, since NTFS file ids can be larger than a number holds exactly.
+          const stats = await lstat(fullPath, { bigint: true });
+          const size = Number(stats.size);
+
+          // Some file systems (FAT, some network shares) report 0 as every file's inode.
+          return stats.nlink > 1n && stats.ino !== 0n
+            ? [{ size, id: `${stats.dev}:${stats.ino}` }]
+            : [{ size }];
         } catch (error) {
           if (isMissingOrDenied(error)) {
-            return 0;
+            return [];
           }
           throw error;
         }
       }
 
-      return 0;
+      return [];
     }),
   );
 
-  return sizes.reduce((sum, size) => sum + size, 0);
+  return groups.flat();
 };
+
+/** A hard-linked file and the folders that hold it, by their place in the list measured. */
+interface LinkedFile {
+  size: number;
+  holders: Array<number>;
+}
+
+/**
+ * The part of a hard-linked file's size that one folder holding it gets: an even split, with
+ * the bytes left over going one each to the first folders.
+ */
+const shareOf = (file: LinkedFile, holder: number): number => {
+  const base = Math.floor(file.size / file.holders.length);
+
+  return base + (file.holders.indexOf(holder) < file.size % file.holders.length ? 1 : 0);
+};
+
+/**
+ * Adds up the size of every file under each of several folders.
+ * A file hard-linked into more than one of them counts once, its size split evenly between the
+ * folders that hold it. pnpm links every file from its store, so copies of a package installed
+ * for different peer dependencies, and files that versions of a package have in common, are one
+ * file on disk. A file linked more than once into one folder counts once.
+ * Symlinks inside the folders are not followed.
+ * @param folders - The folders to measure.
+ * @param skip - The name of a folder directly inside each folder to leave out, such as
+ *   "node_modules".
+ * @returns Each folder with its size, in the order given.
+ */
+export const measureFolders = async <T extends { dir: string }>(
+  folders: ReadonlyArray<T>,
+  skip?: string,
+): Promise<Array<T & { size: number }>> => {
+  const listed = await Promise.all(
+    folders.map(async (folder) => ({ folder, files: await listFiles(folder.dir, skip) })),
+  );
+  const linked = new Map<string, LinkedFile>();
+  const found = listed.map(({ folder, files }, index) => ({
+    folder,
+    files: files.map((file): number | LinkedFile => {
+      if (file.id === undefined) {
+        return file.size;
+      }
+
+      const known = linked.get(file.id) ?? { size: file.size, holders: [] };
+
+      // Folders are gone through in order, so a folder already holding it is the last one.
+      if (known.holders.at(-1) !== index) {
+        known.holders.push(index);
+      }
+      linked.set(file.id, known);
+
+      return known;
+    }),
+  }));
+
+  return found.map(({ folder, files }, index) => {
+    const counted = new Set<LinkedFile>();
+    let size = 0;
+
+    for (const file of files) {
+      if (typeof file === "number") {
+        size += file;
+      } else if (!counted.has(file)) {
+        counted.add(file);
+        size += shareOf(file, index);
+      }
+    }
+
+    return { ...folder, size };
+  });
+};
+
+/**
+ * Adds up the size of every file under a folder, counting a file linked into it more than once
+ * only once. Symlinks inside the folder are not followed.
+ * @param dir - The folder to measure.
+ * @param skip - The name of a folder directly inside `dir` to leave out, such as "node_modules".
+ */
+export const folderSize = async (dir: string, skip?: string): Promise<number> =>
+  (await measureFolders([{ dir }], skip)).reduce((sum, folder) => sum + folder.size, 0);
 
 interface PackageFolder {
   name: string;
@@ -210,12 +308,7 @@ export const findNodeModules = async (projectDir: string): Promise<string> => {
 export const scanProject = async (projectDir: string): Promise<Array<PackageSize>> => {
   const nodeModules = await findNodeModules(projectDir);
   const packages = await listPackages(nodeModules);
-  const sized = await Promise.all(
-    packages.map(async (pkg) => ({
-      name: pkg.name,
-      size: await folderSize(pkg.dir),
-    })),
-  );
+  const sized = (await measureFolders(packages)).map(({ name, size }) => ({ name, size }));
 
   return sized.sort((a, b) => b.size - a.size || a.name.localeCompare(b.name));
 };

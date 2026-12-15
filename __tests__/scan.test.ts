@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { link, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -38,6 +38,20 @@ describe("folderSize", () => {
     expect(await folderSize(path.join(project, "dir"))).toBe(15);
   });
 
+  it("leaves out the folder named to skip", async () => {
+    await file("dir/a.txt", 10);
+    await file("dir/node_modules/b/index.js", 1000);
+
+    expect(await folderSize(path.join(project, "dir"), "node_modules")).toBe(10);
+  });
+
+  it("counts a file linked twice into the folder once", async () => {
+    await file("dir/a.txt", 10);
+    await link(path.join(project, "dir/a.txt"), path.join(project, "dir/b.txt"));
+
+    expect(await folderSize(path.join(project, "dir"))).toBe(10);
+  });
+
   it("returns 0 for a folder that does not exist", async () => {
     expect(await folderSize(path.join(project, "missing"))).toBe(0);
   });
@@ -53,6 +67,22 @@ describe("scanProject", () => {
       { name: "big", size: 125 },
       { name: "small", size: 10 },
     ]);
+  });
+
+  it("splits a file hard-linked into several packages evenly between them", async () => {
+    await file("node_modules/a/index.js", 10);
+    await file("node_modules/a/shared.js", 101);
+    await file("node_modules/b/index.js", 20);
+    await link(
+      path.join(project, "node_modules/a/shared.js"),
+      path.join(project, "node_modules/b/shared.js"),
+    );
+
+    const result = await scanProject(project);
+    const sizeOf = (name: string): number => result.find((item) => item.name === name)?.size ?? 0;
+
+    // 101 bytes split evenly, the odd byte going to whichever package is listed first.
+    expect([sizeOf("a") - 10, sizeOf("b") - 20].sort()).toEqual([50, 51]);
   });
 
   it("names scoped packages with their scope", async () => {

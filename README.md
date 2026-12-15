@@ -145,6 +145,9 @@ that none of your other direct dependencies need:
 - A package installed in more than one version shows each copy, with its version added to the
   name (such as `lodash@4.17.21`) so you can tell them apart.
 - Linked packages (pnpm, npm workspaces, `npm link`) are followed to where they really live.
+- A file hard-linked into several packages (pnpm does this for copies of a package and for
+  files that versions of a package have in common) counts once, its size split evenly between
+  the packages that hold it, in this view and the flat one.
 - Sizes are the files' byte counts, not the space they take on disk, and use decimal units
   (1 kB = 1000 bytes), as npm does.
 
@@ -159,8 +162,8 @@ With `--flat`, or when the folder has no `package.json`, each folder at the top 
 - With pnpm, only packages linked at the top of `node_modules` are shown, so packages that are
   only indirect dependencies don't appear.
 
-Known limit: a file shared between packages through a hard link (pnpm does this) counts once for
-every package that contains it.
+Known limit: where pnpm clones files instead of hard-linking them (macOS APFS, Windows Dev
+Drives), each clone is a file of its own and counts for every package that contains it.
 
 ## Colors
 

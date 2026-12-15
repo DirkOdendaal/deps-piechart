@@ -6,8 +6,8 @@ import type { Slice } from "./pie";
 import {
   type PackageSize,
   findNodeModules,
-  folderSize,
   isMissingOrDenied,
+  measureFolders,
   readDirectDependencies,
 } from "./scan";
 
@@ -127,12 +127,6 @@ export const resolvePackage = async (
 };
 
 /**
- * Adds up a package's own files: everything in its folder except its nested `node_modules`, whose
- * packages are measured as packages of their own.
- */
-export const ownSize = (dir: string): Promise<number> => folderSize(dir, "node_modules");
-
-/**
  * Reads the dependency graph reachable from some packages, one layer at a time.
  * @param roots - The real folders to start from, with the names they were found under.
  * @returns Every reachable package, keyed by its real folder.
@@ -236,11 +230,16 @@ export const scanDependencyTotals = async (
     }
   }
 
-  await Promise.all(
-    [...graph].map(async ([dir, node]) => {
-      node.size = await ownSize(dir);
-    }),
+  // A package's own files leave out its nested node_modules, whose packages are measured as
+  // packages of their own.
+  const measured = await measureFolders(
+    [...graph].map(([dir, node]) => ({ dir, node })),
+    "node_modules",
   );
+
+  for (const { node, size } of measured) {
+    node.size = size;
+  }
 
   const sizeOf = (dir: string): PackageSize => {
     const { name, version, size } = nodeOf(graph, dir);

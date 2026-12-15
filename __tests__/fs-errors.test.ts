@@ -1,4 +1,4 @@
-import type { Stats } from "node:fs";
+import type { BigIntStats, Stats } from "node:fs";
 import * as fs from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -64,6 +64,16 @@ describe("file system errors", () => {
 
     vi.mocked(fs.lstat).mockRejectedValueOnce(failure("EIO"));
     await expect(folderSize(dir)).rejects.toThrow("EIO");
+  });
+
+  it("does not merge linked files whose file system reports 0 as every inode", async () => {
+    const dir = path.join(project, "node_modules/pkg");
+    const noInode = { size: 10n, nlink: 2n, dev: 1n, ino: 0n } as BigIntStats;
+
+    await fs.writeFile(path.join(dir, "other.js"), "x".repeat(10));
+    vi.mocked(fs.lstat).mockResolvedValueOnce(noInode).mockResolvedValueOnce(noInode);
+
+    expect(await folderSize(dir)).toBe(20);
   });
 
   it("skips a linked package that points at a file, and passes link errors on", async () => {
