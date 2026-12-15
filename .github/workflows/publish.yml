@@ -34,9 +34,7 @@ jobs:
       - run: node --version && npm --version
 
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run test:coverage
+      - run: npm run check
 
       # Uploads the version to npm's staging area; it goes live only once a
       # maintainer approves it on npmjs.com with 2FA. prepublishOnly runs the

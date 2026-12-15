@@ -17,7 +17,9 @@
     "typecheck": "tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "check": "npm run typecheck && npm run lint && npm run test:coverage && npm run build",
+    "prepare": "husky"
   },
   "keywords": [
     "cli",
@@ -54,12 +56,17 @@
     "eslint-plugin-jsdoc": "^65.7.5",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.0",
+    "husky": "^9.1.7",
     "jiti": "^2.7.0",
+    "lint-staged": "^17.7.0",
     "prettier": "^3.10.2",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.75.0",
     "vitest": "^5.1.2"
+  },
+  "lint-staged": {
+    "*.{js,mjs,cjs,ts,mts,cts,json,md}": "eslint --fix --no-warn-ignored"
   }
 }

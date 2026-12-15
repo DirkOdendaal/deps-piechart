@@ -41,7 +41,7 @@ sec: update esbuild to patch a reported vulnerability
 History on `main` stays linear. Never create a merge commit.
 
 1. Update the branch onto the latest `main`: `git rebase main` (or `git pull --rebase` when it tracks a remote). Resolve conflicts commit by commit during the rebase.
-2. Run the `check` skill again after the rebase.
+2. Run `npm run check` again after the rebase.
 3. Bring it into `main` as a fast-forward: `git switch main`, then `git merge --ff-only <branch>`. If the fast-forward is refused, rebase again; never fall back to a plain `git merge`.
 4. Delete the merged branch: `git branch -d <branch>`.
 

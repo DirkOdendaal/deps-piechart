@@ -36,6 +36,13 @@ Clone your fork if you don't have write access to this repository; see
 | `npm run typecheck` | Type-check with TypeScript |
 | `npm run lint` / `npm run lint:fix` | Lint and format (ESLint with Prettier) |
 | `npm run build` | Build `dist/cli.js` with tsup |
+| `npm run check` | Every check: type check, lint, tests with coverage, build |
+
+`npm install` also sets up two git hooks with [husky](https://typicode.github.io/husky/):
+
+- **pre-commit** lints and formats the files you staged (fixing what it can) and type-checks
+  the project.
+- **pre-push** runs `npm run check`.
 
 ## Where things are
 
@@ -70,21 +77,14 @@ Clone your fork if you don't have write access to this repository; see
 
 1. Fork the repository, or, if you're a collaborator, push a branch to it directly.
 2. Make your change on a branch named as above.
-3. Run every check before you push:
-
-   ```sh
-   npm run typecheck
-   npm run lint
-   npm run test:coverage
-   npm run build
-   ```
+3. Run every check before you push with `npm run check`. The pre-push hook does this for you.
 
 4. Open a pull request against `main`. Say what it changes and why, and link the issue if there
    is one. For a change to the chart, a screenshot of before and after helps.
 
 What happens next:
 
-- **CI** runs the same four checks on every pull request. If this is your first contribution,
+- **CI** runs `npm run check` on every pull request. If this is your first contribution,
   the run waits until a maintainer approves it.
 - **Review:** every pull request needs the maintainer's approval, and pushing new commits asks
   for a fresh one.
