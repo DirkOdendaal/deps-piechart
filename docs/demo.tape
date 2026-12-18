@@ -1,4 +1,4 @@
-# Records docs/demo.gif. From the repo root, after `npm run build`:
+# Records docs/demo.gif and docs/screenshot.png. From the repo root, after `npm run build`:
 #   vhs docs/demo.tape
 
 Output docs/demo.gif
@@ -28,6 +28,7 @@ Down
 Sleep 900ms
 Down
 Sleep 1.2s
+Screenshot docs/screenshot.png
 
 # Open "shared" and walk through the shared packages.
 Enter

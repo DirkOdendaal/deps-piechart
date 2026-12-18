@@ -97,10 +97,11 @@ What happens next:
 The maintainer publishes releases to npm; contributors don't need to bump the version or edit
 anything for a release.
 
-## Updating the demo GIF
+## Updating the demo GIF and screenshot
 
-`docs/demo.gif` in the README is recorded with [VHS](https://github.com/charmbracelet/vhs) from
-`docs/demo.tape`. If your change alters how the chart looks, you can record it again:
+`docs/demo.gif` in the README, and the still `docs/screenshot.png`, are recorded together with
+[VHS](https://github.com/charmbracelet/vhs) from `docs/demo.tape`. If your change alters how the
+chart looks, you can record them again:
 
 ```sh
 npm run build
